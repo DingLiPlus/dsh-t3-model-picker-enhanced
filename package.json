@@ -1,0 +1,68 @@
+{
+  "name": "dsh-t3-model-picker",
+  "version": "1.2.0",
+  "description": "Enhanced unofficial fork of dsh-t3-model-picker for DeepSeek Harness: exposes the active reasoning effort on the trigger and restores the host Agent Team collaboration option.",
+  "type": "module",
+  "license": "MIT",
+  "author": "yusufameri",
+  "contributors": [
+    "Darli Ding (https://github.com/DingLiPlus)"
+  ],
+  "homepage": "https://github.com/DingLiPlus/dsh-t3-model-picker-enhanced#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DingLiPlus/dsh-t3-model-picker-enhanced.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DingLiPlus/dsh-t3-model-picker-enhanced/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "cordis-plugin",
+    "model-picker",
+    "t3code",
+    "reasoning-effort",
+    "agent-team"
+  ],
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "test": "node test.cjs",
+    "check": "node --check client.js && node --check test.cjs && node --check index.js"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-model-selection",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    },
+    "manifestVersion": 1
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
+}

@@ -1,0 +1,478 @@
+'use strict';
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const { JSDOM } = require('jsdom');
+
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/', pretendToBeVisual: true });
+const win = dom.window;
+global.window = win;
+global.document = win.document;
+Object.defineProperty(global, 'navigator', { value: win.navigator, configurable: true });
+for (const name of ['Node', 'Element', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'Event', 'MouseEvent', 'KeyboardEvent', 'localStorage']) global[name] = win[name];
+global.IS_REACT_ACT_ENVIRONMENT = true;
+win.HTMLElement.prototype.scrollIntoView = function () {};
+win.ResizeObserver = undefined;
+
+const React = require('react');
+const ReactDOM = require('react-dom');
+const { createRoot } = require('react-dom/client');
+const act = React.act || require('react-dom/test-utils').act;
+
+let capturedModule = null;
+win.__ModuleLoader__ = { load(def) { capturedModule = def; } };
+const pluginPath = require('node:path').join(__dirname, 'client.js');
+vm.runInThisContext(fs.readFileSync(pluginPath, 'utf8'), { filename: pluginPath });
+const pluginExports = capturedModule.factory((id) => id === 'react' ? React : id === 'react-dom' ? ReactDOM : require(id));
+const h = React.createElement;
+
+function makeGroups() {
+  return [
+    { id: 'deepseek', name: 'DeepSeek', models: [
+      { id: 'deepseek-reasoner', name: 'DeepSeek-R1', reasoning: { defaultEffort: 'high', efforts: [{ id: 'low', name: '低' }, { id: 'medium', name: '中' }, { id: 'high', name: '高' }] } },
+      { id: 'deepseek-chat', name: 'DeepSeek-V3.2', reasoning: { efforts: [{ id: 'low', name: '低' }, { id: 'high', name: '高' }] } },
+      { id: 'deepseek-plain', name: 'DeepSeek-NoReason' },
+    ] },
+    { id: 'openai', name: 'OpenAI', models: [{ id: 'gpt-plain', name: 'GPT Plain' }] },
+  ];
+}
+
+function makeSnapshot(current) {
+  return { status: 'ready', groups: makeGroups(), current, error: null, failures: [] };
+}
+
+const mark = () => {}; // progress markers are kept as readable checkpoints but stay quiet in normal runs
+const describeActive = () => { const a = document.activeElement; return a ? a.tagName + '.' + String(a.className) + ' testid=' + String(a.getAttribute('data-testid')) + ' text=' + String(a.textContent).slice(0, 24) : 'null'; };
+async function settle(ms) {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms === undefined ? 35 : ms)); });
+}
+
+function makeFixture(opts) {
+  let snapshot = opts.state || makeSnapshot({ provider: 'deepseek', model: 'deepseek-reasoner' });
+  const directoryListeners = new Set();
+  const projection = { agentTeam: { enabled: false } };
+  const projectionListeners = new Set();
+  const selections = [];
+  const behavior = { selectCalls: [], disableRequests: 0, failNext: false };
+  const store = {
+    getSnapshot: () => snapshot,
+    subscribe(fn) { directoryListeners.add(fn); return () => directoryListeners.delete(fn); },
+  };
+  const directory = {
+    store,
+    load: () => Promise.resolve(),
+    select: async (selection) => {
+      selections.push(selection);
+      const result = opts.selectResult ? opts.selectResult(selection) : { ok: true };
+      if (result.ok) {
+        snapshot = { ...snapshot, current: { provider: selection.provider, model: selection.model, ...(selection.reasoningEffort === undefined ? {} : { reasoningEffort: selection.reasoningEffort }) } };
+        for (const fn of [...directoryListeners]) fn();
+      }
+      return result;
+    },
+  };
+  const useProjection = (name) => React.useSyncExternalStore(
+    (fn) => { projectionListeners.add(fn); return () => projectionListeners.delete(fn); },
+    () => projection[name],
+  );
+  const setProjection = (name, value) => {
+    projection[name] = value;
+    for (const fn of [...projectionListeners]) fn();
+  };
+
+  // Mirrors the official TeamModeToggle: a host-registered entry that receives
+  // standard hooks, its own locale seat and owner controls as props.
+  function OptionStub(props) {
+    const team = props.useProjection('agentTeam');
+    return h('button', {
+      type: 'button', role: 'menuitem', 'data-model-menu-pane': 'agent-team', 'data-testid': 'team-option',
+      disabled: props.locked,
+      onClick: () => props.openPane({ key: 'agent-team', title: props.t('command.title') }),
+    },
+      h('span', null, props.t('command.title')),
+      h('span', null, team && team.enabled ? props.t('mode.on') : props.t('mode.off')),
+      h('svg', { 'aria-hidden': true }));
+  }
+
+  // Mirrors the official RootTeamModePane: injected selectTeamMode returns a
+  // promise resolving to null or a failure message; errors go to reportFailure.
+  function PaneStub(props) {
+    const team = props.useProjection('agentTeam');
+    const enabled = team && team.enabled === true;
+    const [pending, setPending] = React.useState(false);
+    const toggle = () => {
+      if (props.locked || pending) return;
+      setPending(true);
+      Promise.resolve(props.selectTeamMode(!enabled)).then((failure) => {
+        if (failure !== null && failure !== undefined) props.reportFailure(props.t('mode.failed', { message: failure }));
+      }, (error) => {
+        props.reportFailure(props.t('mode.failed', { message: String(error && error.message || error) }));
+      }).finally(() => { setPending(false); });
+    };
+    return h('div', { 'data-testid': 'official-pane', 'data-key': 'agent-team' },
+      h('div', null,
+        h('span', null, props.t('mode.label')),
+        h('button', {
+          type: 'button', role: 'switch', 'aria-checked': enabled, 'aria-label': props.t('mode.label'),
+          'data-testid': 'team-switch', autoFocus: true, disabled: props.locked || pending,
+          onClick: toggle,
+        }, enabled ? '开' : '关')),
+      h('p', null, props.t('mode.description')),
+      h('button', { type: 'button', 'data-testid': 'pane-fail', onClick: () => props.reportFailure(props.t('mode.failed', { message: '模拟失败' })) }, '模拟失败'),
+      h('button', { type: 'button', 'data-testid': 'pane-dismiss', onClick: () => props.dismiss() }, '触发 dismiss'));
+  }
+
+  const slotListeners = new Set();
+  const notifySlots = () => { for (const fn of [...slotListeners]) fn(); };
+  const selectTeamMode = async (enabled) => {
+    behavior.selectCalls.push(enabled);
+    if (behavior.failNext) { behavior.failNext = false; return '模拟失败'; }
+    setProjection('agentTeam', { enabled });
+    return null;
+  };
+  const fixture = {
+    directory, directoryListeners, projections: projection, selections, behavior,
+    setProjection,
+    setSnapshot(next) { snapshot = next; for (const fn of [...directoryListeners]) fn(); },
+    useProjection,
+    optionEntries: [{ component: OptionStub, options: { id: 'agent-team' }, locale: 'agent-team' }],
+    paneEntries: [{ component: PaneStub, options: { key: 'agent-team' }, locale: 'agent-team', inject: (sessionId) => ({
+      selectTeamMode,
+      requestDisableConfirmation: () => { behavior.disableRequests += 1; },
+    }) }],
+    slotListeners,
+    notifySlots,
+  };
+  return fixture;
+}
+
+async function mount(opts) {
+  opts = opts || {};
+  const fixture = makeFixture(opts);
+  const dictionaries = {
+    'agent-team': {
+      zh: { 'command.title': '智能体团队协作', 'mode.label': '开启智能体团队协作', 'mode.on': '开启', 'mode.off': '关闭', 'mode.description': '通过共享任务板协调多个智能体的分工与进度，复杂任务表现更佳，token 开销也相应更高。', 'mode.failed': '无法确认智能体团队协作设置已保存，请重试：{message}' },
+      en: { 'command.title': 'Agent teamwork', 'mode.label': 'Enable agent teamwork', 'mode.on': 'On', 'mode.off': 'Off', 'mode.description': 'Coordinate work across agents.', 'mode.failed': 'Could not confirm: {message}' },
+    },
+  };
+  const effects = [];
+  let registration = null;
+  const translate = (ns, key, vars) => {
+    const dict = dictionaries[ns] || {};
+    let value = (dict.zh || {})[key];
+    if (value === undefined) value = (dict.en || {})[key];
+    if (value === undefined) value = key;
+    return value.replace(/\{(\w+)\}/g, (_, name) => String((vars || {})[name]));
+  };
+  let declaredChildren = false;
+  const ctx = {
+    locale: {
+      register(ns, dicts) { dictionaries[ns] = { ...(dictionaries[ns] || {}), ...dicts }; return () => {}; },
+      bind(ns) { return (key, vars) => translate(ns, key, vars); },
+    },
+    effect(fn) { const dispose = fn(); if (typeof dispose === 'function') effects.push(dispose); },
+    on() {},
+    remote: { $on() {}, session: { modelCatalog: async () => ({ ok: true, value: { routableProviders: ['deepseek', 'openai'] } }) } },
+    slots: {
+      inject(name, factory) { const dispose = factory(); if (typeof dispose === 'function') effects.push(dispose); },
+      register(options, component) {
+        // Real SlotCore rejects a second declaration of already-declared children.
+        if (declaredChildren && options.children) throw new Error('slot children are already declared');
+        if (options.children) declaredChildren = true;
+        registration = { options, component };
+        return () => {};
+      },
+      entries(name) {
+        if (name === 'conversation.input.model.options') return opts.noOptionEntry ? [] : fixture.optionEntries;
+        if (name === 'conversation.input.model.pane') return fixture.paneEntries;
+        return [];
+      },
+      subscribe(name, listener) { fixture.slotListeners.add(listener); return () => fixture.slotListeners.delete(listener); },
+    },
+    modelDirectories: { directoryFor: () => fixture.directory },
+    sessions: { subagentAddress: () => undefined },
+  };
+  // Simulate the shipped ModelSelect's own declaration existing before T3 loads.
+  declaredChildren = true;
+  pluginExports.apply(ctx);
+  assert.ok(registration, 'plugin registered conversation.input.model');
+  fixture.registration = registration;
+  const face = registration.options.inject('session-test');
+  const t = (key, vars) => translate('t3ModelPicker', key, vars);
+  const props = {
+    ...face, locked: opts.locked === true, t, useProjection: fixture.useProjection,
+    useSession: (selector) => null, useSessions: () => undefined, sessionId: 'session-test',
+  };
+  if (opts.omitProjection) delete props.useProjection;
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => { root.render(h(registration.component, props)); });
+  const mounted = {
+    fixture, props, container, root, t,
+    q: (sel) => container.querySelector(sel),
+    qa: (sel) => [...container.querySelectorAll(sel)],
+    panel: () => document.body.querySelector('.t3mp-panel'),
+    pq: (sel) => { const panel = document.body.querySelector('.t3mp-panel'); return panel ? panel.querySelector(sel) : null; },
+    pqa: (sel) => { const panel = document.body.querySelector('.t3mp-panel'); return panel ? [...panel.querySelectorAll(sel)] : []; },
+    async open() { triggerOf(mounted).click(); await settle(); },
+    async close() { await act(async () => { root.unmount(); }); container.remove(); for (const fn of effects.reverse()) { try { fn(); } catch (e) {} } },
+  };
+  return mounted;
+}
+
+function triggerOf(m) { return m.q('.t3mp-trigger'); }
+async function clickIn(el) { await act(async () => { el.click(); }); await settle(); }
+function typeInto(input, value) {
+  const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set;
+  setter.call(input, value);
+  input.dispatchEvent(new win.Event('input', { bubbles: true }));
+}
+
+const tests = [];
+function test(name, fn) { tests.push({ name, fn }); }
+
+test('trigger externally shows host-defined effort for default, explicit, fallback and absent states', async () => {
+  let m = await mount({});
+  try {
+    const trigger = triggerOf(m);
+    assert.equal(m.qa('.t3mp-trigger').length, 1);
+    assert.equal(trigger.tagName, 'BUTTON');
+    assert.equal(trigger.querySelectorAll('button').length, 0);
+    assert.equal(m.q('.t3mp-trigger-label').textContent, 'DeepSeek-R1');
+    const chip = m.q('.t3mp-trigger-effort-chip');
+    assert.equal(chip.textContent, '高');
+    assert.equal(chip.classList.contains('t3mp-trigger-effort-default'), false);
+    assert.equal(m.q('.t3mp-trigger-effort').getAttribute('aria-hidden'), 'true');
+    assert.match(trigger.getAttribute('aria-label'), /DeepSeek-R1/);
+    assert.match(trigger.getAttribute('aria-label'), /高/);
+    assert.match(trigger.getAttribute('title'), /DeepSeek-R1 · 高/);
+    assert.equal(trigger.textContent.includes('团队'), false);
+    assert.equal(trigger.textContent.includes('开启'), false);
+  } finally { await m.close(); }
+
+  m = await mount({ state: makeSnapshot({ provider: 'deepseek', model: 'deepseek-reasoner', reasoningEffort: 'medium' }) });
+  try {
+    assert.equal(m.q('.t3mp-trigger-effort-chip').textContent, '中');
+  } finally { await m.close(); }
+
+  m = await mount({ state: makeSnapshot({ provider: 'deepseek', model: 'deepseek-chat' }) });
+  try {
+    const chip = m.q('.t3mp-trigger-effort-chip');
+    assert.equal(chip.textContent, '默认');
+    assert.equal(chip.classList.contains('t3mp-trigger-effort-default'), true);
+  } finally { await m.close(); }
+
+  m = await mount({ state: makeSnapshot({ provider: 'deepseek', model: 'deepseek-plain' }) });
+  try {
+    assert.equal(m.q('.t3mp-trigger-effort'), null);
+    assert.equal(m.q('.t3mp-trigger-label').textContent, 'DeepSeek-NoReason');
+    await m.open();
+    assert.equal(m.pq('.t3mp-effort-row'), null);
+  } finally { await m.close(); }
+});
+
+test('panel footer renders the host Agent Team option below Effort without re-declaring child slots', async () => {
+  const m = await mount({});
+  try {
+    assert.equal(m.fixture.registration.options.children, undefined, 'must not re-declare children owned by the shipped ModelSelect');
+    await m.open();
+    const panel = m.panel();
+    assert.ok(panel);
+    const effortRow = m.pq('.t3mp-effort-row');
+    const options = m.pq('.t3mp-options');
+    const optionButton = m.pq('[data-testid="team-option"]');
+    assert.ok(effortRow && options && optionButton);
+    assert.equal(optionButton.parentElement, options, 'host entry is rendered directly in T3 footer');
+    assert.equal(effortRow.textContent.includes('推理等级'), true);
+    assert.equal(optionButton.textContent.includes('智能体团队协作'), true);
+    assert.equal(optionButton.textContent.includes('关闭'), true);
+    assert.equal(options.classList.contains('t3mp-options-on'), false);
+    const main = m.pq('.t3mp-main');
+    const children = [...main.children];
+    assert.ok(children.indexOf(options) > children.indexOf(effortRow), 'Agent Team row sits below Effort');
+    assert.equal(triggerOf(m).textContent.includes('团队'), false);
+  } finally { await m.close(); }
+});
+
+test('Agent Team option opens the injected host pane, switches on, reports official failures inline and recovers', async () => {
+  const m = await mount({});
+  try {
+    await m.open();
+    await clickIn(m.pq('[data-testid="team-option"]'));
+    assert.equal(m.pq('.t3mp-pane-title').textContent, '智能体团队协作');
+    assert.equal(m.pq('.t3mp-back').textContent.includes('返回'), true);
+    assert.equal(m.pq('.t3mp-search-input'), null, 'dead search hidden in option detail');
+    assert.equal(m.pq('.t3mp-rail'), null);
+    assert.equal(m.pq('.t3mp-effort-row'), null);
+    assert.equal(m.pq('.t3mp-options').classList.contains('t3mp-options-hidden'), true);
+    assert.ok(m.pq('[data-testid="official-pane"]'));
+    assert.equal(m.pq('[data-testid="official-pane"]').textContent.includes('共享任务板'), true, 'entry received its own locale namespace');
+    await settle();
+    assert.equal(document.activeElement === m.pq('[data-testid="team-switch"]'), true, 'official switch receives initial focus; actual=' + describeActive());
+
+    await clickIn(m.pq('[data-testid="team-switch"]'));
+    assert.deepEqual(m.fixture.behavior.selectCalls, [true], 'injected selectTeamMode is called');
+    assert.equal(m.pq('[data-testid="team-switch"]').getAttribute('aria-checked'), 'true');
+    assert.equal(m.pq('.t3mp-options').classList.contains('t3mp-options-on'), true);
+
+    m.fixture.behavior.failNext = true;
+    await clickIn(m.pq('[data-testid="team-switch"]'));
+    assert.deepEqual(m.fixture.behavior.selectCalls, [true, false]);
+    const alert = m.pq('.t3mp-option-error');
+    assert.ok(alert);
+    assert.equal(alert.getAttribute('role'), 'alert');
+    assert.match(alert.textContent, /无法确认智能体团队协作设置已保存/);
+    assert.match(alert.textContent, /模拟失败/);
+    assert.equal(m.pq('[data-testid="team-switch"]').getAttribute('aria-checked'), 'true', 'failed request leaves real state unchanged');
+
+    await clickIn(m.pq('[data-testid="team-switch"]'));
+    assert.equal(m.pq('.t3mp-option-error'), null, 'retry clears stale error');
+    assert.equal(m.pq('[data-testid="team-switch"]').getAttribute('aria-checked'), 'false');
+    assert.deepEqual(m.fixture.behavior.selectCalls, [true, false, false]);
+
+    await clickIn(m.pq('.t3mp-back'));
+    assert.equal(m.pq('.t3mp-pane-title'), null);
+    assert.ok(m.pq('.t3mp-search-input'));
+    assert.equal(m.pq('.t3mp-options').classList.contains('t3mp-options-hidden'), false);
+    assert.equal(m.pq('[data-testid="team-option"]').textContent.includes('关闭'), true);
+    await settle();
+    assert.equal(document.activeElement === m.pq('.t3mp-search-input'), true, 'focus returns to search; actual=' + describeActive());
+  } finally { await m.close(); }
+});
+
+test('host dismiss() closes the picker without restoring focus; busy state reaches the host entry', async () => {
+  let m = await mount({});
+  try {
+    await m.open();
+    await clickIn(m.pq('[data-testid="team-option"]'));
+    await clickIn(m.pq('[data-testid="pane-dismiss"]'));
+    assert.equal(m.panel(), null);
+    assert.equal(triggerOf(m).getAttribute('aria-expanded'), 'false');
+    assert.equal(document.activeElement !== triggerOf(m), true, 'dismiss must not restore focus to trigger; actual=' + describeActive());
+  } finally { await m.close(); }
+
+  m = await mount({ locked: true, state: makeSnapshot({ provider: 'deepseek', model: 'deepseek-reasoner' }) });
+  try {
+    assert.equal(triggerOf(m).disabled, true);
+  } finally { await m.close(); }
+
+  m = await mount({});
+  try {
+    await m.open();
+    assert.equal(m.pq('[data-testid="team-option"]').disabled, false);
+    await act(async () => { m.fixture.setSnapshot({ ...m.fixture.directory.store.getSnapshot(), status: 'selecting' }); });
+    assert.equal(m.pq('[data-testid="team-option"]').disabled, true, 'busy picker locks host option entry');
+  } finally { await m.close(); }
+});
+
+test('option and effort detail panes return to the provider pane and restore the search query', async () => {
+  const m = await mount({});
+  try {
+    await m.open();
+    await clickIn(m.pq('[data-t3mp-rail="openai"]'));
+    const input = m.pq('.t3mp-search-input');
+    await act(async () => { typeInto(input, 'deep'); });
+    await settle();
+    assert.equal(m.pq('.t3mp-search-input').value, 'deep');
+    await clickIn(m.pq('[data-testid="team-option"]'));
+    assert.equal(m.pq('.t3mp-pane-title').textContent, '智能体团队协作');
+    assert.equal(m.pq('.t3mp-search-input'), null);
+
+    const active = m.pq('[data-testid="team-switch"]');
+    await act(async () => { active.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await settle();
+    assert.equal(m.pq('.t3mp-pane-title'), null);
+    assert.equal(m.pq('.t3mp-search-input').value, 'deep');
+    assert.equal(m.pq('.t3mp-search-input') === document.activeElement, true, 'focus returns to search; actual=' + describeActive());
+    await act(async () => { typeInto(m.pq('.t3mp-search-input'), ''); });
+    await settle();
+    assert.equal(m.pq('[data-t3mp-rail="openai"]').classList.contains('t3mp-rail-on'), true, 'origin provider pane restored');
+  } finally { await m.close(); }
+});
+
+test('effort pane is direct from the footer row, shows model context, focuses the active level, supports Esc and selection', async () => {
+  const m = await mount({});
+  try {
+    await m.open();
+    await clickIn(m.pq('.t3mp-effort-row'));
+    assert.equal(m.pq('.t3mp-pane-title').textContent, '推理等级');
+    assert.equal(m.pq('.t3mp-pane-context').textContent, 'DeepSeek-R1');
+    assert.equal(m.pq('.t3mp-search-input'), null);
+    assert.equal(m.pq('.t3mp-rail'), null);
+    assert.equal(m.pq('.t3mp-effort-row'), null);
+    const rows = m.pqa('.t3mp-row');
+    assert.equal(rows.length, 3);
+    assert.deepEqual(rows.map((row) => row.querySelector('.t3mp-row-name').textContent), ['低', '中', '高']);
+    const selected = rows.find((row) => row.classList.contains('t3mp-row-selected'));
+    assert.equal(selected.querySelector('.t3mp-row-name').textContent, '高');
+    await settle();
+    assert.equal(document.activeElement === selected, true, 'active effort level receives focus; actual=' + describeActive());
+    assert.equal(selected.getAttribute('aria-checked'), 'true');
+
+    await act(async () => { selected.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await settle();
+    assert.equal(m.pq('.t3mp-pane-title'), null);
+    assert.ok(m.pq('.t3mp-search-input'));
+    assert.equal(document.activeElement === m.pq('.t3mp-search-input'), true, 'focus returns to search; actual=' + describeActive());
+
+    await clickIn(m.pq('.t3mp-effort-row'));
+    const low = m.pqa('.t3mp-row').find((row) => row.querySelector('.t3mp-row-name').textContent === '低');
+    await clickIn(low);
+    assert.deepEqual(m.fixture.selections, [{ provider: 'deepseek', model: 'deepseek-reasoner', reasoningEffort: 'low' }]);
+    assert.equal(m.panel(), null);
+    assert.equal(m.q('.t3mp-trigger-effort-chip').textContent, '低');
+  } finally { await m.close(); }
+});
+
+test('missing host entries degrade cleanly; dynamic registration and a throwing entry are isolated', async () => {
+  let m = await mount({ noOptionEntry: true });
+  try {
+    assert.equal(m.fixture.registration.options.children, undefined);
+    await m.open();
+    assert.ok(m.pq('.t3mp-effort-row'));
+    assert.equal(m.pq('.t3mp-options'), null);
+    assert.equal(m.pq('.t3mp-search-input') !== null, true);
+  } finally { await m.close(); }
+
+  m = await mount({});
+  try {
+    function BrokenEntry() { throw new Error('simulated host entry failure'); }
+    m.fixture.optionEntries = [
+      { component: BrokenEntry, options: { id: 'broken-entry' }, locale: 'agent-team' },
+      ...m.fixture.optionEntries,
+    ];
+    await act(async () => { m.fixture.notifySlots(); });
+    await settle();
+    assert.equal(m.panel(), null, 'subscription update alone does not open the picker');
+    await m.open();
+    assert.ok(m.pq('[data-testid="team-option"]'), 'healthy sibling entry survives a broken host entry');
+    assert.equal(m.pq('[data-testid="official-pane"]'), null);
+    assert.equal(m.q('.t3mp-trigger-effort-chip').textContent, '高', 'T3 trigger stays mounted');
+  } finally { await m.close(); }
+});
+
+
+(async () => {
+  const write = (fd, text) => fs.writeSync(fd, text + '\n');
+  const realError = console.error;
+  const only = process.env.PICKER_TEST;
+  const selected = only === undefined ? tests : tests.filter((entry, index) => String(index) === only || entry.name.includes(only));
+  let failed = 0;
+  for (const entry of selected) {
+    write(1, 'START ' + entry.name);
+    try {
+      console.error = () => {};
+      await entry.fn();
+      console.error = realError;
+      write(1, 'PASS  ' + entry.name);
+    } catch (error) {
+      console.error = realError;
+      failed += 1;
+      write(2, 'FAIL  ' + entry.name);
+      write(2, error && error.stack ? error.stack : String(error));
+    }
+  }
+  write(1, 'RESULT ' + (selected.length - failed) + '/' + selected.length + ' passed');
+  process.exit(failed === 0 ? 0 : 1);
+})();

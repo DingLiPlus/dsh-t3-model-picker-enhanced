@@ -1,0 +1,112 @@
+# dsh-t3-model-picker-enhanced
+
+[English](./README.en.md) · 简体中文
+
+> **基于 [yusufameri/dsh-t3-model-picker](https://github.com/yusufameri/dsh-t3-model-picker) 的非官方增强版。**
+> 本仓库基于上游 `dsh-t3-model-picker@1.1.0`（MIT）修改而来，保留其全部模型选择体验，并补齐推理等级外显与智能体团队协作入口。不是上游官方版本，也不代表原作者背书。
+
+为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 输入框打造的 T3 风格模型选择器增强版。
+
+## 相比上游的改动
+
+### 1. 外显当前推理等级
+
+触发器仍是**单个按钮**，不新增点击热区；模型名后以轻量胶囊显示当前生效的推理等级：
+
+```text
+[◆] deepseek-flash · [High]  ⌄
+```
+
+- 等级名称只使用宿主声明，不硬编码、不改写。
+- 默认档无法解析为具体等级时显示「默认」，并使用更弱的中性样式。
+- 模型未声明推理元数据时整段隐藏。
+- 模型名过长时优先省略模型名，等级保持可见；完整内容保留在 `title` 与 `aria-label`。
+- 标题与无障碍标签继续保持「模型 · 推理等级 · 快捷键」结构。
+
+### 2. 恢复「智能体团队协作」选项
+
+上游 T3 选择器以低优先级覆盖了官方模型菜单，却未接管官方菜单的子槽，导致宿主提供的「智能体团队协作」入口被一并遮住。本版本在面板底栏恢复该入口：
+
+```text
+├──────────────────────────────────────────┤
+│  推理等级                          高  › │  ← 模型级
+├──────────────────────────────────────────┤
+│  智能体团队协作                开启/关闭 › │  ← 会话级
+└──────────────────────────────────────────┘
+```
+
+- 直接渲染宿主注册在 `conversation.input.model.options` 的条目，并打开宿主注册在 `conversation.input.model.pane` 的官方详情页。
+- 「开启智能体团队协作」开关、官方说明文案、开启/关闭、失败提示与关闭确认弹窗全部沿用宿主实现。
+- 开启后摘要状态显示为带品牌色圆点的浅底胶囊；关闭时为中性主要色文字。
+- 宿主后续新增的模型菜单附加项也会自动出现在底栏；条目增删会实时刷新。
+- 不支持的宿主、条目缺失或单个条目抛错时自动降级，不影响 T3 触发器和其余模型功能。
+
+### 3. 交互与视觉打磨
+
+- **底栏对齐**：推理等级值（如 `High`）右对齐；「智能体团队协作」标签与「推理等级」标签使用相同的弱化说明色，右侧状态值与 `High` 使用相同的主要色。
+- **详情子页**：推理等级与团队协作详情页隐藏无效的搜索框和厂商栏，改为「‹ 返回 + 标题（+ 当前模型）」，返回时恢复原来的厂商页与搜索词。
+- **键盘可达**：推理等级页从当前生效等级开始聚焦，方向键移动高亮并同步焦点；`Esc` 先返回上一层，再按才关闭整个面板。
+- **尺寸与锚点**：存在宿主选项时面板高度由 `346px` 增至 `392px`，并用 `ResizeObserver` 跟随内容尺寸变化，保持底部箭头对齐触发器。
+- **错误隔离**：每个宿主条目与详情面板都有独立错误边界；官方组件出错时只隐藏受影响项，T3 自身保持可用。
+- **兼容宿主条目形状**：`SlotCore` 把 `component`、`inject`、`locale` 放在条目顶层，`id/key` 放在 `options` 内；适配真实结构而不重复声明已被官方占用的子槽。
+
+## 保留的上游能力
+
+- 44px 提供方图标栏，收藏置顶。
+- 跨提供方搜索与按提供方分组的结果。
+- 收藏（`localStorage`，键 `dsh.t3-model-picker.favorites.v1`）。
+- `Cmd/Ctrl+Shift+M` 全局切换面板。
+- `Cmd/Ctrl+1…9` 跳转到面板内前九个可见行。
+- 不可用模型标记与底部推理等级选择行。
+
+## 安装
+
+本仓库目前通过 GitHub 分发，**未发布到 npm**；请使用仓库地址安装，避免 `dsh plugin add dsh-t3-model-picker` 装到上游 npm 包。
+
+```sh
+dsh plugin --profile web add github:DingLiPlus/dsh-t3-model-picker-enhanced
+```
+
+桌面端可在 DSH 的「插件」页面添加本仓库地址，或参考上游方式将包放入对应 profile 的 `node_modules` 并在插件页启用。安装后若未立即出现，请重载 DSH 窗口。
+
+卸载后恢复 DSH 自带的模型选择器。
+
+## 开发与测试
+
+无构建步骤，源码即运行产物。本仓库已包含可直接运行的组件测试：
+
+```sh
+npm install
+npm test
+npm run check
+```
+
+测试使用 `jsdom + React 18`，覆盖 7 组场景：等级外显的默认/显式/回退/缺失、底栏顺序与不重复声明子槽、官方条目注入与本地化、开关成功/失败/重试、`dismiss` 与忙碌锁定、子页返回与搜索恢复、推理等级聚焦/Esc/选择、缺失条目及动态注册/异常隔离。
+
+| 文件 | 作用 |
+| --- | --- |
+| `client.js` | 全部功能：选择器 UI、样式、快捷键、宿主条目桥接与错误边界 |
+| `index.js` | Host 半部占位（无服务端逻辑） |
+| `cordis.patch.yml` | 向 profile 注册 `t3-model-picker` bundle |
+| `package.json` | DSH bundle/client 清单、开发依赖与测试脚本 |
+| `test.cjs` | jsdom + React 组件行为测试 |
+
+修改 `client.js` 后重载 DSH 页面即可生效。
+
+## 兼容性说明
+
+- 本增强版在 **DSH Desktop `0.3.0-rc.2`** 上开发并实机验证；依赖宿主内部插槽、标准 hooks 与官方 `agent-team` 条目结构，未来 DSH 升级可能需要跟进。
+- 当前宿主中上游已有的 `remote.session.modelCatalog is not a function` 控制台警告仍可能存在；它只影响提供方可用性徽标的数据来源，不影响模型切换、等级外显与团队协作入口。
+- 官方 `agent-team` 能力未启用或所在会话为子代理会话时，底栏团队条目会自动隐藏或保持禁用，不会出现无效开关。
+
+## 致谢与来源声明
+
+- **上游项目**：[dsh-t3-model-picker](https://github.com/yusufameri/dsh-t3-model-picker)，作者 [yusufameri](https://github.com/yusufameri)，许可证 MIT，Copyright (c) 2026 yusufameri。本仓库保留其 LICENSE 与原始版权声明，并在其 1.1.0 版本基础上修改。
+- **更上游的交互设计**：上游选择器移植自 [T3 Code](https://github.com/pingdotgg/t3code) 的 `ProviderModelPicker`（作者 pingdotgg 及贡献者，MIT）。Provider rail、分组搜索、收藏、跳转快捷键与整体卡片形态均源自该项目，感谢原作者。
+- **本次增强**：由 [Darli Ding](https://github.com/DingLiPlus) 完成推理等级外显、官方团队协作入口恢复、底栏对齐与配色、焦点/子页交互与组件测试。
+
+任何问题请先确认是否在上游最新版已修复；若为本增强版引入的问题，欢迎在本仓库提交 Issue。
+
+## License
+
+[MIT](./LICENSE)
