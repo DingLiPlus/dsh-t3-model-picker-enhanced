@@ -7,6 +7,10 @@
 
 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 输入框打造的 T3 风格模型选择器增强版。
 
+![增强版 T3 模型选择器效果图：触发器外显推理等级，底栏提供推理等级与智能体团队协作](https://raw.githubusercontent.com/DingLiPlus/dsh-t3-model-picker-enhanced/main/assets/preview.png)
+
+*实机效果：单一按钮外显当前推理等级（High）；底栏「推理等级」值右对齐，「智能体团队协作」与上方标签同样弱化，右侧以品牌色圆点胶囊显示开启状态。*
+
 ## 相比上游的改动
 
 ### 1. 外显当前推理等级
@@ -61,13 +65,19 @@
 
 ## 安装
 
-本仓库目前通过 GitHub 分发，**未发布到 npm**；请使用仓库地址安装，避免 `dsh plugin add dsh-t3-model-picker` 装到上游 npm 包。
+从 npm 安装（推荐，当前版本 `0.1.0`）：
+
+```sh
+dsh plugin --profile web add dsh-t3-model-picker-enhanced
+```
+
+或直接从 GitHub 安装最新源码：
 
 ```sh
 dsh plugin --profile web add github:DingLiPlus/dsh-t3-model-picker-enhanced
 ```
 
-桌面端可在 DSH 的「插件」页面添加本仓库地址，或参考上游方式将包放入对应 profile 的 `node_modules` 并在插件页启用。安装后若未立即出现，请重载 DSH 窗口。
+本增强版以独立 npm 包 [`dsh-t3-model-picker-enhanced`](https://www.npmjs.com/package/dsh-t3-model-picker-enhanced) 发布，不会覆盖上游 `dsh-t3-model-picker`。桌面端可在 DSH 的「插件」页面搜索/添加 `dsh-t3-model-picker-enhanced`，或参考上游方式将包放入对应 profile 的 `node_modules` 并在插件页启用。安装后若未立即出现，请重载 DSH 窗口。
 
 卸载后恢复 DSH 自带的模型选择器。
 

@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.2.0 — 2026-12-16
+## 0.1.0 — 2026-12-16
 
-Enhanced fork based on `dsh-t3-model-picker@1.1.0`.
+First public release of the enhanced fork, based on `dsh-t3-model-picker@1.1.0`. Published as the independent npm package [`dsh-t3-model-picker-enhanced@0.1.0`](https://www.npmjs.com/package/dsh-t3-model-picker-enhanced).
 
 ### Added
 

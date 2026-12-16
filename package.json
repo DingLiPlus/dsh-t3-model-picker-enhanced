@@ -1,6 +1,6 @@
 {
-  "name": "dsh-t3-model-picker",
-  "version": "1.2.0",
+  "name": "dsh-t3-model-picker-enhanced",
+  "version": "0.1.0",
   "description": "Enhanced unofficial fork of dsh-t3-model-picker for DeepSeek Harness: exposes the active reasoning effort on the trigger and restores the host Agent Team collaboration option.",
   "type": "module",
   "license": "MIT",
@@ -59,6 +59,10 @@
       ]
     },
     "manifestVersion": 1
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
   },
   "devDependencies": {
     "jsdom": "^24.1.3",

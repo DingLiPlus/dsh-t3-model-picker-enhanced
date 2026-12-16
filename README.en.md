@@ -7,6 +7,10 @@ English · [简体中文](./README.md)
 
 An enhanced T3-style model picker for the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) composer.
 
+![Enhanced T3 model picker: visible reasoning effort on the trigger plus Effort and Agent Team entries in the footer](https://raw.githubusercontent.com/DingLiPlus/dsh-t3-model-picker-enhanced/main/assets/preview.png)
+
+*Real DSH render: the single trigger shows the active effort (High), the Effort value is right-aligned, and the Agent Team entry uses the same muted label style with a brand-tinted enabled pill.*
+
 ## What this fork adds
 
 - **Visible reasoning effort.** The trigger remains a single button. The active effort appears as a subtle capsule beside the model name, e.g. `deepseek-flash · [High]`. Labels come from the host; no hard-coded effort levels or rank colors. Models without reasoning metadata omit it entirely; unresolved provider defaults show a muted “默认”.
@@ -21,13 +25,19 @@ Provider rail, provider-grouped search, favorites, unavailable-model badges, `Cm
 
 ## Install
 
-This fork is distributed through GitHub and is **not published to npm**. Install from the repository, otherwise `dsh plugin add dsh-t3-model-picker` would install the upstream npm package.
+From npm (recommended, current version `0.1.0`):
+
+```sh
+dsh plugin --profile web add dsh-t3-model-picker-enhanced
+```
+
+Or directly from GitHub:
 
 ```sh
 dsh plugin --profile web add github:DingLiPlus/dsh-t3-model-picker-enhanced
 ```
 
-On DSH Desktop, add this repository from the Plugins page or place the package in the profile's `node_modules` and enable it. Reload the window if the new picker does not appear immediately.
+This fork is published as the independent npm package [`dsh-t3-model-picker-enhanced`](https://www.npmjs.com/package/dsh-t3-model-picker-enhanced) and does not replace the upstream `dsh-t3-model-picker` package. On DSH Desktop, search/add `dsh-t3-model-picker-enhanced` from the Plugins page or place the package in the profile's `node_modules` and enable it. Reload the window if the new picker does not appear immediately.
 
 ## Development
 
