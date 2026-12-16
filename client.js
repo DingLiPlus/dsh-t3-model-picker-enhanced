@@ -35,7 +35,9 @@
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-t3-model-picker',
+  // Must match the npm package / bundle name so the DSH client module loader
+  // registers this occupant under the package it was mounted from.
+  id: 'dsh-t3-model-picker-enhanced',
   factory(require) {
     const React = require('react')
     const ReactDOM = require('react-dom')

@@ -23,6 +23,7 @@ let capturedModule = null;
 win.__ModuleLoader__ = { load(def) { capturedModule = def; } };
 const pluginPath = require('node:path').join(__dirname, 'client.js');
 vm.runInThisContext(fs.readFileSync(pluginPath, 'utf8'), { filename: pluginPath });
+assert.equal(capturedModule.id, JSON.parse(fs.readFileSync(require('node:path').join(__dirname, 'package.json'), 'utf8')).name, 'module registration id must match the package name');
 const pluginExports = capturedModule.factory((id) => id === 'react' ? React : id === 'react-dom' ? ReactDOM : require(id));
 const h = React.createElement;
 

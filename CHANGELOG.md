@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — 2026-12-16
+
+### Fixed
+
+- Register the client module under the package name `dsh-t3-model-picker-enhanced` (the renamed bundle previously loaded without registering and fell back to the shipped picker).
+
 ## 0.1.0 — 2026-12-16
 
 First public release of the enhanced fork, based on `dsh-t3-model-picker@1.1.0`. Published as the independent npm package [`dsh-t3-model-picker-enhanced@0.1.0`](https://www.npmjs.com/package/dsh-t3-model-picker-enhanced).
