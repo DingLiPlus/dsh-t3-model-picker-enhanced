@@ -518,7 +518,7 @@ test('All group stays available alongside Favorites and favorite toggles keep it
   } finally { win.localStorage.clear(); await m.close(); }
 });
 
-test('current model carries a Current pill, brand rail and tint that survive highlight', async () => {
+test('current model is marked with symmetric brand rails and tint, without a text pill', async () => {
   win.localStorage.clear();
   const m = await mount({});
   try {
@@ -529,23 +529,36 @@ test('current model carries a Current pill, brand rail and tint that survive hig
     const currentRow = marked[0];
     assert.equal(currentRow.getAttribute('aria-checked'), 'true');
     assert.equal(currentRow.querySelector('.t3mp-row-name').textContent, 'DeepSeek-R1');
-    assert.equal(currentRow.querySelector('.t3mp-current-badge').textContent, '当前', 'the in-use model gets a readable Chinese Current pill');
-    assert.equal(rows.filter((row) => row.querySelector('.t3mp-current-badge') !== null).length, 1, 'only the in-use model carries the pill');
-    assert.equal(rows[1].querySelector('.t3mp-current-badge'), null);
+    assert.equal(currentRow.querySelector('.t3mp-row-title').textContent, 'DeepSeek-R1', 'no Current pill or other extra text beside the model name');
+    assert.equal(document.querySelector('.t3mp-current-badge'), null);
     assert.equal(rows[1].getAttribute('aria-checked'), 'false');
 
     const css = document.querySelector('style[data-t3-model-picker]').textContent;
-    assert.match(css, /\.t3mp-row-selected\s*\{[^}]*box-shadow:\s*inset 3px 0 0 var\(--dsw-alias-brand-primary\)/);
+    assert.match(css, /\.t3mp-row-selected\s*\{[^}]*box-shadow:\s*inset 3px 0 0 var\(--dsw-alias-brand-primary\),\s*inset -3px 0 0 var\(--dsw-alias-brand-primary\)/);
     assert.match(css, /\.t3mp-row-selected\.t3mp-row-active,\s*\.t3mp-row-selected:hover\s*\{[^}]*var\(--dsw-alias-brand-primary\) 15%/);
     assert.match(css, /\.t3mp-row-selected \.t3mp-row-name\s*\{\s*font-weight:\s*600;?\s*\}/);
     assert.match(css, /\.t3mp-row-selected \.t3mp-check\s*\{\s*color:\s*var\(--dsw-alias-brand-primary\);?\s*\}/);
-    assert.match(css, /\.t3mp-current-badge\s*\{[^}]*border-radius:\s*999px/);
+    assert.equal(css.includes('t3mp-current-badge'), false, 'the Current pill style is gone');
+    assert.equal(css.includes('badge.current'), false);
+
+    // Symmetric gutters: equal list padding and a scrollbar gutter on both edges.
+    assert.match(css, /\.t3mp-list\s*\{[^}]*padding:\s*6px 3px;[^}]*scrollbar-gutter:\s*stable both-edges;/);
+    // One shared hover fill feeds the Effort row and the host-rendered Agent Team row.
+    assert.match(css, /--t3mp-hover-bg:\s*color-mix\(in srgb, var\(--dsw-specific-menu\) 88%, var\(--dsw-alias-label-primary\)\)/);
+    assert.match(css, /\.t3mp-effort-row:hover:not\(:disabled\),\s*\.t3mp-effort-row:focus-visible\s*\{\s*background:\s*var\(--t3mp-hover-bg\);?\s*\}/);
+    assert.match(css, /\.t3mp-options \[data-model-menu-pane="agent-team"\]:hover:not\(:disabled\),\s*\.t3mp-options \[data-model-menu-pane="agent-team"\]:focus-visible\s*\{[^}]*background:\s*var\(--t3mp-hover-bg\)/);
+
+    // The selected Effort row follows the same marker rule and carries no pill either.
+    await clickIn(m.pq('.t3mp-effort-row'));
+    const selectedEffort = m.pqa('.t3mp-row').find((row) => row.classList.contains('t3mp-row-selected'));
+    assert.equal(selectedEffort.querySelector('.t3mp-row-title').textContent, '高');
+    assert.equal(document.querySelector('.t3mp-current-badge'), null);
+    await clickIn(m.pq('.t3mp-back'));
 
     await clickIn(m.pq('[data-t3mp-rail="openai"]'));
     rows = m.pqa('.t3mp-row');
     assert.equal(rows.length, 1);
     assert.equal(rows[0].classList.contains('t3mp-row-selected'), false, 'a pane without the in-use model shows no selected row');
-    assert.equal(rows[0].querySelector('.t3mp-current-badge'), null);
     await clickIn(rows[0]);
     assert.deepEqual(m.fixture.selections, [{ provider: 'openai', model: 'gpt-plain' }]);
 
@@ -553,11 +566,12 @@ test('current model carries a Current pill, brand rail and tint that survive hig
     rows = m.pqa('.t3mp-row');
     assert.equal(rows.length, 1);
     assert.equal(rows[0].querySelector('.t3mp-row-name').textContent, 'GPT Plain');
+    assert.equal(rows[0].querySelector('.t3mp-row-title').textContent, 'GPT Plain');
     assert.equal(rows[0].classList.contains('t3mp-row-selected'), true, 'the marker follows the newly selected model');
-    assert.equal(rows[0].querySelector('.t3mp-current-badge').textContent, '当前');
     assert.equal(rows[0].getAttribute('aria-checked'), 'true');
   } finally { win.localStorage.clear(); await m.close(); }
 });
+
 
 (async () => {
   const write = (fd, text) => fs.writeSync(fd, text + '\n');

@@ -64,7 +64,6 @@ window.__ModuleLoader__.load({
       'trigger.loading': 'Loading models…',
       'trigger.aria': 'Select model, current {model}',
       'trigger.ariaEffort': 'Select model, current {model}, reasoning effort {effort}',
-      'badge.current': 'Current',
       'badge.unavailable': 'Unavailable',
       'search.placeholder': 'Search models...',
       'panel.aria': 'Model picker',
@@ -95,7 +94,6 @@ window.__ModuleLoader__.load({
       'trigger.loading': '正在加载模型…',
       'trigger.aria': '选择模型，当前 {model}',
       'trigger.ariaEffort': '选择模型，当前 {model}，推理等级 {effort}',
-      'badge.current': '当前',
       'badge.unavailable': '不可用',
       'search.placeholder': '搜索模型...',
       'panel.aria': '模型选择器',
@@ -1078,7 +1076,6 @@ window.__ModuleLoader__.load({
           h('span', { className: 't3mp-row-main' },
             h('span', { className: 't3mp-row-title' },
               h('span', { className: 't3mp-row-name' }, row.model.name),
-              isSelected ? h('span', { className: 't3mp-current-badge' }, t('badge.current')) : null,
               row.unavailable ? h('span', { className: 't3mp-badge' }, t('badge.unavailable')) : null,
             ),
             h('span', { className: 't3mp-row-footer' },
@@ -1129,7 +1126,6 @@ window.__ModuleLoader__.load({
           h('span', { className: 't3mp-row-main' },
             h('span', { className: 't3mp-row-title' },
               h('span', { className: 't3mp-row-name' }, choice.label),
-              isSelected ? h('span', { className: 't3mp-current-badge' }, t('badge.current')) : null,
             ),
           ),
           h('span', { className: 't3mp-row-end' },
@@ -1490,6 +1486,9 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-primary);
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  /* One hover fill for every row-like control in the panel: list rows, the
+     Effort footer row, host-rendered options (Agent Team) and the back link. */
+  --t3mp-hover-bg: color-mix(in srgb, var(--dsw-specific-menu) 88%, var(--dsw-alias-label-primary));
   font-family: var(--dsw-font-family);
 }
 /* Grow only when the host actually renders a footer option (e.g. Agent Team). */
@@ -1504,8 +1503,8 @@ window.__ModuleLoader__.load({
   background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; padding: 0;
   transition: background-color 120ms ease;
 }
-.t3mp-rail-button:hover { background: color-mix(in srgb, var(--dsw-specific-menu) 88%, var(--dsw-alias-label-primary)); }
-.t3mp-rail-button:focus-visible { outline: none; background: color-mix(in srgb, var(--dsw-specific-menu) 88%, var(--dsw-alias-label-primary)); }
+.t3mp-rail-button:hover { background: var(--t3mp-hover-bg); }
+.t3mp-rail-button:focus-visible { outline: none; background: var(--t3mp-hover-bg); }
 .t3mp-rail-on::after {
   content: ''; position: absolute; right: -4px; top: 50%; width: 3px; height: 20px;
   transform: translateY(-50%); border-radius: 999px 0 0 999px; background: var(--dsw-alias-brand-primary);
@@ -1530,7 +1529,13 @@ window.__ModuleLoader__.load({
 }
 .t3mp-search-input::placeholder { color: var(--dsw-alias-label-caption); }
 
-.t3mp-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 2px 6px 8px; }
+.t3mp-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  /* Symmetric gutters: the 5px scrollbar gutter is reserved on both edges and
+     the padding is equal left/right, so row highlights sit evenly inset. */
+  padding: 6px 3px;
+  scrollbar-gutter: stable both-edges;
+}
 .t3mp-status, .t3mp-empty { padding: 12px 12px; color: var(--dsw-alias-label-caption); font-size: 12px; }
 .t3mp-error, .t3mp-warning {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -1557,12 +1562,12 @@ window.__ModuleLoader__.load({
   transition: background-color 100ms ease, color 100ms ease;
 }
 .t3mp-row + .t3mp-row { margin-top: 2px; }
-.t3mp-row-active, .t3mp-row:hover { background: color-mix(in srgb, var(--dsw-specific-menu) 88%, var(--dsw-alias-label-primary)); }
-/* The in-use row stays unmistakable: brand rail + tinted fill + "Current"
-   pill, and the tint survives keyboard highlight and hover. */
+.t3mp-row-active, .t3mp-row:hover { background: var(--t3mp-hover-bg); }
+/* The in-use row stays unmistakable: matching brand rails on both sides plus
+   a tinted fill, and the tint survives keyboard highlight and hover. */
 .t3mp-row-selected {
   background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
-  box-shadow: inset 3px 0 0 var(--dsw-alias-brand-primary);
+  box-shadow: inset 3px 0 0 var(--dsw-alias-brand-primary), inset -3px 0 0 var(--dsw-alias-brand-primary);
 }
 .t3mp-row-selected.t3mp-row-active, .t3mp-row-selected:hover {
   background: color-mix(in srgb, var(--dsw-alias-brand-primary) 15%, var(--dsw-specific-menu));
@@ -1573,12 +1578,6 @@ window.__ModuleLoader__.load({
 .t3mp-row-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 auto; }
 .t3mp-row-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .t3mp-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; line-height: 1.35; }
-.t3mp-current-badge {
-  flex: 0 0 auto; display: inline-flex; align-items: center; height: 18px; padding: 0 7px;
-  border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-brand-primary) 15%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent);
-  color: var(--dsw-alias-brand-primary); font-size: 10px; font-weight: 600; line-height: 1; letter-spacing: 0.02em; white-space: nowrap;
-}
 .t3mp-row-footer { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--dsw-alias-label-caption); }
 .t3mp-row-provider { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; line-height: 1.35; }
 .t3mp-row-end { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
@@ -1603,7 +1602,7 @@ window.__ModuleLoader__.load({
   background: transparent; color: var(--dsw-alias-label-secondary);
   font-family: inherit; font-size: 12px; cursor: pointer; text-align: left;
 }
-.t3mp-effort-row:hover:not(:disabled), .t3mp-effort-row:focus-visible { background: color-mix(in srgb, var(--dsw-specific-menu) 88%, var(--dsw-alias-label-primary)); }
+.t3mp-effort-row:hover:not(:disabled), .t3mp-effort-row:focus-visible { background: var(--t3mp-hover-bg); }
 .t3mp-effort-row:focus-visible { outline: none; }
 .t3mp-effort-row:disabled { opacity: 0.5; cursor: default; }
 .t3mp-effort-label { flex: 0 0 auto; color: var(--dsw-alias-label-caption); }
@@ -1616,6 +1615,13 @@ window.__ModuleLoader__.load({
 .t3mp-options:empty { display: none; }
 .t3mp-options [data-model-menu-pane="agent-team"] { font-size: 12px; }
 /* Match the Effort row language: muted setting label, primary value at the end. */
+/* The host button brings its own hover/focus fill; override it with the same
+   --t3mp-hover-bg the Effort row uses so the two footer rows match. */
+.t3mp-options [data-model-menu-pane="agent-team"]:hover:not(:disabled),
+.t3mp-options [data-model-menu-pane="agent-team"]:focus-visible {
+  background: var(--t3mp-hover-bg);
+  outline: none;
+}
 .t3mp-options [data-model-menu-pane="agent-team"] > span:first-child { color: var(--dsw-alias-label-caption); }
 .t3mp-options [data-model-menu-pane="agent-team"] > span + span { color: var(--dsw-alias-label-primary); }
 .t3mp-options-on [data-model-menu-pane="agent-team"] > span + span {
@@ -1636,7 +1642,7 @@ window.__ModuleLoader__.load({
   background: transparent; color: var(--dsw-alias-link); font-family: inherit; font-size: 12px; font-weight: 500;
   cursor: pointer; padding: 2px 4px; transition: background-color 120ms ease;
 }
-.t3mp-back:hover { background: color-mix(in srgb, var(--dsw-specific-menu) 88%, var(--dsw-alias-label-primary)); }
+.t3mp-back:hover { background: var(--t3mp-hover-bg); }
 .t3mp-back:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dsw-alias-border-l3); }
 .t3mp-back-icon { transform: rotate(180deg); }
 .t3mp-pane-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); }
