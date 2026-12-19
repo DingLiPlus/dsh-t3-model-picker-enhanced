@@ -1563,11 +1563,11 @@ window.__ModuleLoader__.load({
 }
 .t3mp-row + .t3mp-row { margin-top: 2px; }
 .t3mp-row-active, .t3mp-row:hover { background: var(--t3mp-hover-bg); }
-/* The in-use row stays unmistakable: matching brand rails on both sides plus
-   a tinted fill, and the tint survives keyboard highlight and hover. */
+/* The in-use row gets a 1px brand border (drawn as an inset ring so rows do
+   not shift), a tinted fill, and keeps both through keyboard highlight and hover. */
 .t3mp-row-selected {
   background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
-  box-shadow: inset 3px 0 0 var(--dsw-alias-brand-primary), inset -3px 0 0 var(--dsw-alias-brand-primary);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);
 }
 .t3mp-row-selected.t3mp-row-active, .t3mp-row-selected:hover {
   background: color-mix(in srgb, var(--dsw-alias-brand-primary) 15%, var(--dsw-specific-menu));
@@ -1597,8 +1597,8 @@ window.__ModuleLoader__.load({
 .t3mp-star-on { opacity: 1; color: #eab308; }
 
 .t3mp-effort-row {
-  display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
-  margin: 0; padding: 8px 12px; border: none; border-top: 1px solid var(--dsw-alias-border-l1);
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; box-sizing: border-box;
+  min-height: 34px; margin: 0; padding: 8px 12px; border: none; border-top: 1px solid var(--dsw-alias-border-l1);
   background: transparent; color: var(--dsw-alias-label-secondary);
   font-family: inherit; font-size: 12px; cursor: pointer; text-align: left;
 }
@@ -1610,13 +1610,20 @@ window.__ModuleLoader__.load({
 .t3mp-effort-chevron { flex: 0 0 auto; color: var(--dsw-alias-label-caption); }
 
 /* Host-rendered model-menu options (Agent Team collaboration, future items). */
-.t3mp-options { flex: 0 0 auto; padding: 3px 4px 4px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.t3mp-options { flex: 0 0 auto; margin: 0; padding: 0; border-top: 1px solid var(--dsw-alias-border-l1); }
 .t3mp-options-hidden { display: none; }
 .t3mp-options:empty { display: none; }
-.t3mp-options [data-model-menu-pane="agent-team"] { font-size: 12px; }
+/* Match the Effort row's full-bleed geometry: the host button ships with a
+   rounded rectangle, 8px inner padding and a pill-like hover fill. Strip the
+   radius and margins, and use the same 34px height, padding and gap as the
+   Effort row so both hover fills have identical bounds. */
+.t3mp-options [data-model-menu-pane="agent-team"] {
+  box-sizing: border-box; width: 100%; height: 34px; margin: 0; padding: 8px 12px;
+  gap: 8px; border-radius: 0; font-size: 12px; line-height: normal;
+}
 /* Match the Effort row language: muted setting label, primary value at the end. */
 /* The host button brings its own hover/focus fill; override it with the same
-   --t3mp-hover-bg the Effort row uses so the two footer rows match. */
+   --t3mp-hover-bg the Effort row uses so the two footer rows match exactly. */
 .t3mp-options [data-model-menu-pane="agent-team"]:hover:not(:disabled),
 .t3mp-options [data-model-menu-pane="agent-team"]:focus-visible {
   background: var(--t3mp-hover-bg);

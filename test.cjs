@@ -518,7 +518,7 @@ test('All group stays available alongside Favorites and favorite toggles keep it
   } finally { win.localStorage.clear(); await m.close(); }
 });
 
-test('current model is marked with symmetric brand rails and tint, without a text pill', async () => {
+test('current model gets a 1px brand border and tint, without bars or a text pill', async () => {
   win.localStorage.clear();
   const m = await mount({});
   try {
@@ -534,7 +534,9 @@ test('current model is marked with symmetric brand rails and tint, without a tex
     assert.equal(rows[1].getAttribute('aria-checked'), 'false');
 
     const css = document.querySelector('style[data-t3-model-picker]').textContent;
-    assert.match(css, /\.t3mp-row-selected\s*\{[^}]*box-shadow:\s*inset 3px 0 0 var\(--dsw-alias-brand-primary\),\s*inset -3px 0 0 var\(--dsw-alias-brand-primary\)/);
+    assert.match(css, /\.t3mp-row-selected\s*\{[^}]*box-shadow:\s*inset 0 0 0 1px var\(--dsw-alias-brand-primary\)/);
+    assert.equal(css.includes('inset 3px 0 0'), false, 'the 3px side bars are gone');
+    assert.equal(css.includes('inset -3px 0 0'), false);
     assert.match(css, /\.t3mp-row-selected\.t3mp-row-active,\s*\.t3mp-row-selected:hover\s*\{[^}]*var\(--dsw-alias-brand-primary\) 15%/);
     assert.match(css, /\.t3mp-row-selected \.t3mp-row-name\s*\{\s*font-weight:\s*600;?\s*\}/);
     assert.match(css, /\.t3mp-row-selected \.t3mp-check\s*\{\s*color:\s*var\(--dsw-alias-brand-primary\);?\s*\}/);
@@ -547,6 +549,11 @@ test('current model is marked with symmetric brand rails and tint, without a tex
     assert.match(css, /--t3mp-hover-bg:\s*color-mix\(in srgb, var\(--dsw-specific-menu\) 88%, var\(--dsw-alias-label-primary\)\)/);
     assert.match(css, /\.t3mp-effort-row:hover:not\(:disabled\),\s*\.t3mp-effort-row:focus-visible\s*\{\s*background:\s*var\(--t3mp-hover-bg\);?\s*\}/);
     assert.match(css, /\.t3mp-options \[data-model-menu-pane="agent-team"\]:hover:not\(:disabled\),\s*\.t3mp-options \[data-model-menu-pane="agent-team"\]:focus-visible\s*\{[^}]*background:\s*var\(--t3mp-hover-bg\)/);
+    // Agent Team row is full-bleed like Effort: no container padding, no radius, same row padding/gap.
+    assert.match(css, /\.t3mp-options\s*\{[^}]*padding:\s*0;[^}]*\}/);
+    assert.match(css, /\.t3mp-options \[data-model-menu-pane="agent-team"\]\s*\{[^}]*height:\s*34px;[^}]*padding:\s*8px 12px;[^}]*gap:\s*8px;[^}]*border-radius:\s*0;/);
+    assert.match(css, /\.t3mp-effort-row\s*\{[^}]*min-height:\s*34px;/);
+    assert.equal(css.includes('padding: 3px 4px 4px'), false, 'the insets around the Agent Team row are gone');
 
     // The selected Effort row follows the same marker rule and carries no pill either.
     await clickIn(m.pq('.t3mp-effort-row'));

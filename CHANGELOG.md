@@ -5,9 +5,9 @@
 ### Added
 
 - Rail gains an **All** group directly below Favorites: it lists every model from every provider in catalog order, keeps each row's provider footer, and supports the same star toggles and `Cmd/Ctrl+1…9` jumps. Toggling a favorite inside All keeps that pane open. Defaults are unchanged (Favorites when non-empty, otherwise the current provider).
-- The in-use model is now clearly marked in every list: matching brand-colored rails on both left and right, a tinted fill, a semibold model name and a brand-tinted check mark (no text pill). The brand tint survives keyboard highlight and hover, and the same treatment marks the selected reasoning-effort row.
+- The in-use model is now clearly marked in every list: a 1px brand-colored rounded border, a tinted fill, a semibold model name and a brand-tinted check mark (no text pill). The border and tint survive keyboard highlight and hover, and the same treatment marks the selected reasoning-effort row.
 - Model list highlights sit evenly inset: list padding is symmetric and the scrollbar gutter is reserved on both edges (`scrollbar-gutter: stable both-edges`).
-- Effort and host-rendered Agent Team rows share one hover/focus background, keeping the footer consistent.
+- Effort and host-rendered Agent Team rows now share one hover/focus background and the same full-bleed geometry: the Agent Team row drops its rounded corners and container insets and matches the Effort row's `8px 12px` padding, `8px` gap, `34px` height and zero radius.
 
 ## 0.1.1 — 2026-12-16
 
