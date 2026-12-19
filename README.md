@@ -2,6 +2,11 @@
 
 [English](./README.en.md) · 简体中文
 
+[![NPM](https://img.shields.io/npm/v/dsh-t3-model-picker-enhanced)](https://www.npmjs.com/package/dsh-t3-model-picker-enhanced)
+[![Downloads](https://img.shields.io/npm/dm/dsh-t3-model-picker-enhanced)](https://www.npmjs.com/package/dsh-t3-model-picker-enhanced)
+[![Github](https://img.shields.io/github/stars/DingLiPlus/dsh-t3-model-picker-enhanced?style=flat)](https://github.com/DingLiPlus/dsh-t3-model-picker-enhanced)
+[![License](https://img.shields.io/github/license/DingLiPlus/dsh-t3-model-picker-enhanced)](LICENSE)
+
 > **基于 [yusufameri/dsh-t3-model-picker](https://github.com/yusufameri/dsh-t3-model-picker) 的非官方增强版。**
 > 本仓库基于上游 `dsh-t3-model-picker@1.1.0`（MIT）修改而来，保留其全部模型选择体验，并补齐推理等级外显与智能体团队协作入口。不是上游官方版本，也不代表原作者背书。
 

@@ -2,6 +2,11 @@
 
 English · [简体中文](./README.md)
 
+[![NPM](https://img.shields.io/npm/v/dsh-t3-model-picker-enhanced)](https://www.npmjs.com/package/dsh-t3-model-picker-enhanced)
+[![Downloads](https://img.shields.io/npm/dm/dsh-t3-model-picker-enhanced)](https://www.npmjs.com/package/dsh-t3-model-picker-enhanced)
+[![Github](https://img.shields.io/github/stars/DingLiPlus/dsh-t3-model-picker-enhanced?style=flat)](https://github.com/DingLiPlus/dsh-t3-model-picker-enhanced)
+[![License](https://img.shields.io/github/license/DingLiPlus/dsh-t3-model-picker-enhanced)](LICENSE)
+
 > **Unofficial enhanced fork based on [yusufameri/dsh-t3-model-picker](https://github.com/yusufameri/dsh-t3-model-picker).**
 > This repository is derived from upstream `dsh-t3-model-picker@1.1.0` (MIT). It keeps the complete T3 model-picking experience and adds an always-visible reasoning effort indicator plus the host Agent Team collaboration entry. It is not an official upstream release and is not endorsed by the original author.
 
