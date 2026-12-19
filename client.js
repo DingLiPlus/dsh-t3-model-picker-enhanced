@@ -13,7 +13,7 @@
  * A switch made here is what those surfaces show next.
  *
  * Shape and behavior follow T3 Code's ProviderModelPicker: a 44px provider
- * rail on the left (Favorites first), a borderless search field at the top of
+ * rail on the left (Favorites first, then the enhanced All group), a borderless search field at the top of
  * the results column, model rows that carry a provider footer line, a star
  * toggle per row, and Cmd/Ctrl+1..9 jump shortcuts for the first nine rows of
  * the visible list. Four deliberate departures:
@@ -69,6 +69,7 @@ window.__ModuleLoader__.load({
       'panel.aria': 'Model picker',
       'rail.aria': 'Providers',
       'rail.favorites': 'Favorites',
+      'rail.all': 'All',
       'favorite.add': 'Add to favorites',
       'favorite.remove': 'Remove from favorites',
       'empty.models': 'No models found',
@@ -98,6 +99,7 @@ window.__ModuleLoader__.load({
       'panel.aria': '模型选择器',
       'rail.aria': '提供方',
       'rail.favorites': '收藏',
+      'rail.all': '全部',
       'favorite.add': '添加收藏',
       'favorite.remove': '取消收藏',
       'empty.models': '没有匹配的模型',
@@ -425,6 +427,16 @@ window.__ModuleLoader__.load({
       }))
     }
 
+    /** Grid glyph for the rail's All group. */
+    function AllIcon(props) {
+      return icon([
+        h('rect', { x: 3, y: 3, width: 7, height: 7, rx: 1, key: 'a' }),
+        h('rect', { x: 14, y: 3, width: 7, height: 7, rx: 1, key: 'b' }),
+        h('rect', { x: 14, y: 14, width: 7, height: 7, rx: 1, key: 'c' }),
+        h('rect', { x: 3, y: 14, width: 7, height: 7, rx: 1, key: 'd' }),
+      ], { className: props.className })
+    }
+
     /**
      * T3's provider glyph fallback: up to two initials of the display name,
      * tinted by a per-provider accent derived from the provider id.
@@ -635,6 +647,12 @@ window.__ModuleLoader__.load({
             section.rows.push(row)
           }
           return { grouped: true, sections, rows: scored.map(entry => entry.row) }
+        }
+        // allRows is already in catalog order (provider, then model), so the
+        // All group lists every provider's models in that order with each
+        // row's provider footer naming where it comes from.
+        if (pane === 'all') {
+          return { grouped: false, sections: [], rows: allRows }
         }
         if (pane === 'favorites') {
           const rows = allRows
@@ -1155,6 +1173,16 @@ window.__ModuleLoader__.load({
             onMouseDown: (event) => { event.preventDefault() },
             onClick: () => { railSelect('favorites') },
           }, h(StarIcon, { filled: true, className: 't3mp-rail-icon' })),
+          h('button', {
+            type: 'button',
+            'data-t3mp-rail': 'all',
+            className: pane === 'all' ? 't3mp-rail-button t3mp-rail-on' : 't3mp-rail-button',
+            'aria-pressed': pane === 'all',
+            'aria-label': t('rail.all'),
+            title: t('rail.all'),
+            onMouseDown: (event) => { event.preventDefault() },
+            onClick: () => { railSelect('all') },
+          }, h(AllIcon, { className: 't3mp-rail-icon' })),
           h('div', { className: 't3mp-rail-divider' }),
           providers.map(provider => h('button', {
             key: provider.id,

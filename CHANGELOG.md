@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Rail gains an **All** group directly below Favorites: it lists every model from every provider in catalog order, keeps each row's provider footer, and supports the same star toggles and `Cmd/Ctrl+1…9` jumps. Toggling a favorite inside All keeps that pane open. Defaults are unchanged (Favorites when non-empty, otherwise the current provider).
+
 ## 0.1.1 — 2026-12-16
 
 ### Fixed

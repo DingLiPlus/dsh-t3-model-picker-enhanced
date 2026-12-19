@@ -454,6 +454,70 @@ test('missing host entries degrade cleanly; dynamic registration and a throwing 
 });
 
 
+test('rail places the All group below Favorites and lists every model in catalog order', async () => {
+  win.localStorage.clear();
+  const m = await mount({});
+  try {
+    await m.open();
+    const railOrder = m.pqa('.t3mp-rail button').map((button) => button.getAttribute('data-t3mp-rail'));
+    assert.deepEqual(railOrder, ['favorites', 'all', 'deepseek', 'openai'], 'All sits directly below Favorites, before the provider divider');
+    const all = m.pq('[data-t3mp-rail="all"]');
+    assert.equal(all.getAttribute('aria-label'), '全部');
+    assert.equal(all.getAttribute('title'), '全部');
+    assert.equal(all.getAttribute('aria-pressed'), 'false');
+    assert.ok(all.querySelector('svg.t3mp-rail-icon'), 'All group carries its own glyph');
+    assert.equal(m.pq('[data-t3mp-rail="deepseek"]').classList.contains('t3mp-rail-on'), true, 'with no favorites the picker still opens on the current provider');
+
+    await clickIn(all);
+    assert.equal(all.getAttribute('aria-pressed'), 'true');
+    assert.equal(all.classList.contains('t3mp-rail-on'), true);
+    assert.equal(m.pq('.t3mp-search-input').value, '');
+    assert.equal(document.activeElement === m.pq('.t3mp-search-input'), true, 'focus returns to search; actual=' + describeActive());
+    const rows = m.pqa('.t3mp-row');
+    assert.deepEqual(rows.map((row) => row.querySelector('.t3mp-row-name').textContent), ['DeepSeek-R1', 'DeepSeek-V3.2', 'DeepSeek-NoReason', 'GPT Plain']);
+    assert.deepEqual(rows.map((row) => row.querySelector('.t3mp-row-provider').textContent), ['DeepSeek', 'DeepSeek', 'DeepSeek', 'OpenAI'], 'each row keeps its provider footer in the All list');
+    assert.equal(rows.find((row) => row.classList.contains('t3mp-row-selected')).querySelector('.t3mp-row-name').textContent, 'DeepSeek-R1');
+    assert.match(rows[0].querySelector('.t3mp-kbd').textContent, /^(Ctrl\+|⌘)1$/u);
+    assert.match(rows[3].querySelector('.t3mp-kbd').textContent, /^(Ctrl\+|⌘)4$/u);
+
+    await clickIn(rows[3]);
+    assert.deepEqual(m.fixture.selections, [{ provider: 'openai', model: 'gpt-plain' }], 'a model from another provider is selectable from the All pane');
+    assert.equal(m.panel(), null);
+  } finally { await m.close(); }
+});
+
+test('All group stays available alongside Favorites and favorite toggles keep it open', async () => {
+  win.localStorage.clear();
+  const m = await mount({});
+  try {
+    await m.open();
+    await clickIn(m.pq('[data-t3mp-rail="deepseek"]'));
+    const star = m.pqa('.t3mp-row')[0].querySelector('.t3mp-star');
+    await clickIn(star);
+    assert.equal(star.getAttribute('aria-pressed'), 'true');
+
+    await clickIn(triggerOf(m));
+    assert.equal(m.panel(), null);
+    await m.open();
+    assert.equal(m.pq('[data-t3mp-rail="favorites"]').classList.contains('t3mp-rail-on'), true, 'favorites is the default pane once favorites exist');
+    assert.deepEqual(m.pqa('.t3mp-row').map((row) => row.querySelector('.t3mp-row-name').textContent), ['DeepSeek-R1']);
+
+    await clickIn(m.pq('[data-t3mp-rail="all"]'));
+    let rows = m.pqa('.t3mp-row');
+    assert.equal(rows.length, 4, 'All lists every model, not only favorites');
+    const secondStar = rows[1].querySelector('.t3mp-star');
+    assert.equal(secondStar.getAttribute('aria-pressed'), 'false');
+    await clickIn(secondStar);
+    assert.equal(secondStar.getAttribute('aria-pressed'), 'true');
+    assert.equal(m.pq('[data-t3mp-rail="all"]').getAttribute('aria-pressed'), 'true', 'toggling a favorite does not leave the All pane');
+    rows = m.pqa('.t3mp-row');
+    assert.deepEqual(rows.map((row) => row.querySelector('.t3mp-row-name').textContent), ['DeepSeek-R1', 'DeepSeek-V3.2', 'DeepSeek-NoReason', 'GPT Plain']);
+
+    await clickIn(m.pq('[data-t3mp-rail="favorites"]'));
+    assert.deepEqual(m.pqa('.t3mp-row').map((row) => row.querySelector('.t3mp-row-name').textContent), ['DeepSeek-R1', 'DeepSeek-V3.2']);
+  } finally { win.localStorage.clear(); await m.close(); }
+});
+
 (async () => {
   const write = (fd, text) => fs.writeSync(fd, text + '\n');
   const realError = console.error;
