@@ -34,7 +34,7 @@ Provider rail, provider-grouped search, favorites, unavailable-model badges, `Cm
 
 ## Install
 
-From npm (recommended, current version `0.1.1`):
+From npm (recommended, current version `0.2.0`):
 
 ```sh
 dsh plugin --profile web add dsh-t3-model-picker-enhanced

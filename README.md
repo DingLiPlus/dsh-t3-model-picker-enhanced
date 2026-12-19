@@ -81,7 +81,7 @@
 
 ## 安装
 
-从 npm 安装（推荐，当前版本 `0.1.1`）：
+从 npm 安装（推荐，当前版本 `0.2.0`）：
 
 ```sh
 dsh plugin --profile web add dsh-t3-model-picker-enhanced
