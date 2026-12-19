@@ -518,6 +518,47 @@ test('All group stays available alongside Favorites and favorite toggles keep it
   } finally { win.localStorage.clear(); await m.close(); }
 });
 
+test('current model carries a Current pill, brand rail and tint that survive highlight', async () => {
+  win.localStorage.clear();
+  const m = await mount({});
+  try {
+    await m.open();
+    let rows = m.pqa('.t3mp-row');
+    const marked = rows.filter((row) => row.classList.contains('t3mp-row-selected'));
+    assert.equal(marked.length, 1);
+    const currentRow = marked[0];
+    assert.equal(currentRow.getAttribute('aria-checked'), 'true');
+    assert.equal(currentRow.querySelector('.t3mp-row-name').textContent, 'DeepSeek-R1');
+    assert.equal(currentRow.querySelector('.t3mp-current-badge').textContent, '当前', 'the in-use model gets a readable Chinese Current pill');
+    assert.equal(rows.filter((row) => row.querySelector('.t3mp-current-badge') !== null).length, 1, 'only the in-use model carries the pill');
+    assert.equal(rows[1].querySelector('.t3mp-current-badge'), null);
+    assert.equal(rows[1].getAttribute('aria-checked'), 'false');
+
+    const css = document.querySelector('style[data-t3-model-picker]').textContent;
+    assert.match(css, /\.t3mp-row-selected\s*\{[^}]*box-shadow:\s*inset 3px 0 0 var\(--dsw-alias-brand-primary\)/);
+    assert.match(css, /\.t3mp-row-selected\.t3mp-row-active,\s*\.t3mp-row-selected:hover\s*\{[^}]*var\(--dsw-alias-brand-primary\) 15%/);
+    assert.match(css, /\.t3mp-row-selected \.t3mp-row-name\s*\{\s*font-weight:\s*600;?\s*\}/);
+    assert.match(css, /\.t3mp-row-selected \.t3mp-check\s*\{\s*color:\s*var\(--dsw-alias-brand-primary\);?\s*\}/);
+    assert.match(css, /\.t3mp-current-badge\s*\{[^}]*border-radius:\s*999px/);
+
+    await clickIn(m.pq('[data-t3mp-rail="openai"]'));
+    rows = m.pqa('.t3mp-row');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].classList.contains('t3mp-row-selected'), false, 'a pane without the in-use model shows no selected row');
+    assert.equal(rows[0].querySelector('.t3mp-current-badge'), null);
+    await clickIn(rows[0]);
+    assert.deepEqual(m.fixture.selections, [{ provider: 'openai', model: 'gpt-plain' }]);
+
+    await m.open();
+    rows = m.pqa('.t3mp-row');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].querySelector('.t3mp-row-name').textContent, 'GPT Plain');
+    assert.equal(rows[0].classList.contains('t3mp-row-selected'), true, 'the marker follows the newly selected model');
+    assert.equal(rows[0].querySelector('.t3mp-current-badge').textContent, '当前');
+    assert.equal(rows[0].getAttribute('aria-checked'), 'true');
+  } finally { win.localStorage.clear(); await m.close(); }
+});
+
 (async () => {
   const write = (fd, text) => fs.writeSync(fd, text + '\n');
   const realError = console.error;

@@ -64,6 +64,7 @@ window.__ModuleLoader__.load({
       'trigger.loading': 'Loading models…',
       'trigger.aria': 'Select model, current {model}',
       'trigger.ariaEffort': 'Select model, current {model}, reasoning effort {effort}',
+      'badge.current': 'Current',
       'badge.unavailable': 'Unavailable',
       'search.placeholder': 'Search models...',
       'panel.aria': 'Model picker',
@@ -94,6 +95,7 @@ window.__ModuleLoader__.load({
       'trigger.loading': '正在加载模型…',
       'trigger.aria': '选择模型，当前 {model}',
       'trigger.ariaEffort': '选择模型，当前 {model}，推理等级 {effort}',
+      'badge.current': '当前',
       'badge.unavailable': '不可用',
       'search.placeholder': '搜索模型...',
       'panel.aria': '模型选择器',
@@ -1076,6 +1078,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 't3mp-row-main' },
             h('span', { className: 't3mp-row-title' },
               h('span', { className: 't3mp-row-name' }, row.model.name),
+              isSelected ? h('span', { className: 't3mp-current-badge' }, t('badge.current')) : null,
               row.unavailable ? h('span', { className: 't3mp-badge' }, t('badge.unavailable')) : null,
             ),
             h('span', { className: 't3mp-row-footer' },
@@ -1126,6 +1129,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 't3mp-row-main' },
             h('span', { className: 't3mp-row-title' },
               h('span', { className: 't3mp-row-name' }, choice.label),
+              isSelected ? h('span', { className: 't3mp-current-badge' }, t('badge.current')) : null,
             ),
           ),
           h('span', { className: 't3mp-row-end' },
@@ -1554,12 +1558,27 @@ window.__ModuleLoader__.load({
 }
 .t3mp-row + .t3mp-row { margin-top: 2px; }
 .t3mp-row-active, .t3mp-row:hover { background: color-mix(in srgb, var(--dsw-specific-menu) 88%, var(--dsw-alias-label-primary)); }
-.t3mp-row-selected { background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent); }
-.t3mp-row-selected.t3mp-row-active { background: color-mix(in srgb, var(--dsw-specific-menu) 88%, var(--dsw-alias-label-primary)); }
+/* The in-use row stays unmistakable: brand rail + tinted fill + "Current"
+   pill, and the tint survives keyboard highlight and hover. */
+.t3mp-row-selected {
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--dsw-alias-brand-primary);
+}
+.t3mp-row-selected.t3mp-row-active, .t3mp-row-selected:hover {
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 15%, var(--dsw-specific-menu));
+}
+.t3mp-row-selected .t3mp-row-name { font-weight: 600; }
+.t3mp-row-selected .t3mp-check { color: var(--dsw-alias-brand-primary); }
 .t3mp-row-disabled { opacity: 0.5; cursor: not-allowed; }
 .t3mp-row-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 auto; }
 .t3mp-row-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .t3mp-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; line-height: 1.35; }
+.t3mp-current-badge {
+  flex: 0 0 auto; display: inline-flex; align-items: center; height: 18px; padding: 0 7px;
+  border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-brand-primary) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent);
+  color: var(--dsw-alias-brand-primary); font-size: 10px; font-weight: 600; line-height: 1; letter-spacing: 0.02em; white-space: nowrap;
+}
 .t3mp-row-footer { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--dsw-alias-label-caption); }
 .t3mp-row-provider { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; line-height: 1.35; }
 .t3mp-row-end { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }

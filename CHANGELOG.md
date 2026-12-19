@@ -5,6 +5,7 @@
 ### Added
 
 - Rail gains an **All** group directly below Favorites: it lists every model from every provider in catalog order, keeps each row's provider footer, and supports the same star toggles and `Cmd/Ctrl+1…9` jumps. Toggling a favorite inside All keeps that pane open. Defaults are unchanged (Favorites when non-empty, otherwise the current provider).
+- The in-use model is now clearly marked in every list: brand-colored left rail and tinted fill, semibold model name, a brand-tinted check mark and a `当前` / `Current` pill beside the name. The brand tint survives keyboard highlight and hover, and the same treatment marks the selected reasoning-effort row.
 
 ## 0.1.1 — 2026-12-16
 
