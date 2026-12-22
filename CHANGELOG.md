@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The reasoning-effort capsule on the trigger is now its own button: clicking it opens a compact effort menu above the capsule, and choosing a level switches effort without opening the model picker. The model icon, name and chevron still open the model picker, and the footer Effort row is unchanged. The capsule menu supports arrow-key cycling, Home/End, Enter and Escape, returns focus to the capsule, and is disabled while busy or locked.
+
 ## 0.2.0 — 2026-12-19
 
 ### Added

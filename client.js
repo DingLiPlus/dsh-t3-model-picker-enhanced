@@ -22,7 +22,8 @@
  *   - a footer row keeps the reasoning-effort selector reachable, since the
  *     shadowed seat was the only surface that exposed it in the composer;
  *   - the trigger also spells out the current reasoning effort next to the
- *     model name, so the active level is visible without opening the card;
+ *     model name, and that capsule opens its own compact level menu so the
+ *     active level can be switched without opening the model picker;
  *   - the official `conversation.input.model.options` and `.pane` child slots
  *     are rendered in the footer and as a detail pane. The shipped menu that
  *     normally hosts them is shadowed, and with it the Agent Team option and
@@ -82,6 +83,7 @@ window.__ModuleLoader__.load({
       'effort.title': 'Reasoning effort',
       'effort.providerDefault': 'Default',
       'effort.back': 'Back',
+      'effort.switchAria': 'Switch reasoning effort, current {effort}',
       'option.untitled': 'Settings',
       'option.unavailable': 'This option is not available in the current host.',
       'warning.groupLoad': '{name} failed to load: {message}',
@@ -112,6 +114,7 @@ window.__ModuleLoader__.load({
       'effort.title': '推理等级',
       'effort.providerDefault': '默认',
       'effort.back': '返回',
+      'effort.switchAria': '切换推理等级，当前 {effort}',
       'option.untitled': '设置',
       'option.unavailable': '当前宿主未提供此选项。',
       'warning.groupLoad': '{name} 加载失败：{message}',
@@ -549,6 +552,9 @@ window.__ModuleLoader__.load({
       const [query, setQuery] = useState('')
       const [highlight, setHighlight] = useState(0)
       const [menuPos, setMenuPos] = useState(null)
+      const [effortMenuOpen, setEffortMenuOpen] = useState(false)
+      const [effortMenuPos, setEffortMenuPos] = useState(null)
+      const [effortMenuIndex, setEffortMenuIndex] = useState(0)
       const [toast, setToast] = useState(null)
       // Host-provided option detail (for example the Agent Team pane). The
       // summary row is rendered by the host; T3 owns only which pane is open.
@@ -558,7 +564,10 @@ window.__ModuleLoader__.load({
       const [, setSlotRevision] = useState(0)
 
       const rootRef = useRef(null)
+      const triggerShellRef = useRef(null)
       const triggerRef = useRef(null)
+      const effortButtonRef = useRef(null)
+      const effortMenuRef = useRef(null)
       const panelRef = useRef(null)
       const searchRef = useRef(null)
       const railRef = useRef(null)
@@ -727,19 +736,21 @@ window.__ModuleLoader__.load({
         load()
       }, [load])
 
-      const close = useCallback((restoreFocus) => {
+      const close = useCallback((restoreFocus, focusRef) => {
         setOpen(false)
+        setEffortMenuOpen(false)
         setPane('favorites')
         setQuery('')
         setHighlight(0)
         setOptionPane(null)
         setOptionError(null)
         detailReturnRef.current = { pane: 'favorites', query: '' }
-        if (restoreFocus === true) queueMicrotask(() => { triggerRef.current?.focus() })
+        if (restoreFocus === true) queueMicrotask(() => { (focusRef ?? triggerRef).current?.focus() })
       }, [])
 
       const show = useCallback(() => {
         triggerRef.current?.focus()
+        setEffortMenuOpen(false)
         setPane(favoriteList.length > 0 ? 'favorites' : (current?.provider ?? 'favorites'))
         setQuery('')
         setHighlight(0)
@@ -770,6 +781,24 @@ window.__ModuleLoader__.load({
         setHighlight(0)
       }, [])
 
+      /** Open the compact effort menu straight from the trigger capsule. */
+      const openEffortMenu = useCallback(() => {
+        if (locked === true || busy || current === null) return
+        if (open) close(false)
+        setEffortMenuIndex(selectedEffortIndex)
+        setEffortMenuOpen(true)
+      }, [busy, close, current, locked, open, selectedEffortIndex])
+
+      const dismissEffortMenu = useCallback((restoreFocus) => {
+        setEffortMenuOpen(false)
+        if (restoreFocus === true) queueMicrotask(() => { effortButtonRef.current?.focus() })
+      }, [])
+
+      const toggleEffortMenu = useCallback(() => {
+        if (effortMenuOpen) dismissEffortMenu(true)
+        else openEffortMenu()
+      }, [dismissEffortMenu, effortMenuOpen, openEffortMenu])
+
       /** Open a host-provided option pane (for example `agent-team`). */
       const openOptionPane = useCallback((nextPane) => {
         if (nextPane === null || typeof nextPane !== 'object') return
@@ -798,13 +827,14 @@ window.__ModuleLoader__.load({
           : String(message))
       }, [t])
 
-      const submit = useCallback((selection) => {
+      const submit = useCallback((selection, focusRef) => {
         lastActionRef.current = 'select'
-        triggerRef.current?.focus()
+        const focus = focusRef ?? triggerRef
+        focus.current?.focus()
         void select(selection).then((result) => {
           if (result === undefined) return
           if (result.ok) {
-            close(true)
+            close(true, focus)
             return
           }
           toastSeq.current += 1
@@ -843,6 +873,20 @@ window.__ModuleLoader__.load({
           ...effort === undefined ? {} : { reasoningEffort: effort },
         })
       }, [close, current, effectiveEffort, submit])
+
+      const chooseEffortFromMenu = useCallback((effort) => {
+        if (current === null || busy) return
+        if (effectiveEffort === effort) {
+          dismissEffortMenu(true)
+          return
+        }
+        setEffortMenuOpen(false)
+        submit({
+          provider: current.provider,
+          model: current.model,
+          ...effort === undefined ? {} : { reasoningEffort: effort },
+        }, effortButtonRef)
+      }, [busy, current, dismissEffortMenu, effectiveEffort, submit])
 
       const activate = useCallback((entry) => {
         if (entry === undefined) return
@@ -887,6 +931,19 @@ window.__ModuleLoader__.load({
         target?.focus({ preventScroll: true })
       }, [effortPane, highlight, open])
 
+      // Keyboard focus follows the highlighted level in the trigger capsule menu.
+      useEffect(() => {
+        if (!effortMenuOpen) return
+        const items = effortMenuRef.current?.querySelectorAll('[data-t3mp-effort-item]')
+        items?.[effortMenuIndex]?.focus({ preventScroll: true })
+      }, [effortMenuOpen, effortMenuIndex])
+
+      // A host-driven model change can remove the effort metadata while the
+      // compact menu is open; never leave a hidden menu marked as expanded.
+      useEffect(() => {
+        if (current === null || reasoning === undefined) setEffortMenuOpen(false)
+      }, [current, reasoning])
+
       // Outside press closes the card.
       useEffect(() => {
         if (!open) return
@@ -898,6 +955,20 @@ window.__ModuleLoader__.load({
         document.addEventListener('mousedown', onMouseDown)
         return () => { document.removeEventListener('mousedown', onMouseDown) }
       }, [open])
+
+      // Outside press closes the compact effort menu.
+      useEffect(() => {
+        if (!effortMenuOpen) return
+        const onMouseDown = (event) => {
+          const target = event.target
+          if (!(target instanceof Node)) return
+          if (rootRef.current?.contains(target) === true) return
+          if (effortMenuRef.current?.contains(target) === true) return
+          setEffortMenuOpen(false)
+        }
+        document.addEventListener('mousedown', onMouseDown)
+        return () => { document.removeEventListener('mousedown', onMouseDown) }
+      }, [effortMenuOpen])
 
       // Jump chords stay document-wide so a keystroke works while the composer
       // editor or a row holds focus.
@@ -937,7 +1008,7 @@ window.__ModuleLoader__.load({
       useLayoutEffect(() => {
         if (!open) { setMenuPos(null); return undefined }
         const place = () => {
-          const rect = triggerRef.current?.getBoundingClientRect()
+          const rect = triggerShellRef.current?.getBoundingClientRect()
           if (rect === undefined) return
           const width = panelRef.current?.offsetWidth ?? PANEL_WIDTH
           const height = panelRef.current?.offsetHeight ?? PANEL_MAX_HEIGHT
@@ -961,6 +1032,29 @@ window.__ModuleLoader__.load({
           window.removeEventListener('resize', place)
         }
       }, [open, pane, query, state, listed, optionPane])
+
+      // The compact effort menu floats above its capsule, right edges aligned.
+      useLayoutEffect(() => {
+        if (!effortMenuOpen) { setEffortMenuPos(null); return undefined }
+        const place = () => {
+          const rect = effortButtonRef.current?.getBoundingClientRect()
+          if (rect === undefined) return
+          const width = effortMenuRef.current?.offsetWidth ?? 148
+          const height = effortMenuRef.current?.offsetHeight ?? 0
+          let left = rect.right - width
+          let top = rect.top - 8 - height
+          left = Math.min(Math.max(left, PANEL_MARGIN), window.innerWidth - width - PANEL_MARGIN)
+          top = Math.min(Math.max(top, PANEL_MARGIN), window.innerHeight - height - PANEL_MARGIN)
+          setEffortMenuPos({ left, top })
+        }
+        place()
+        window.addEventListener('scroll', place, true)
+        window.addEventListener('resize', place)
+        return () => {
+          window.removeEventListener('scroll', place, true)
+          window.removeEventListener('resize', place)
+        }
+      }, [effortMenuOpen, effortChoices.length])
 
       if (!available) return null
 
@@ -1016,6 +1110,32 @@ window.__ModuleLoader__.load({
           || panelRef.current?.contains(event.relatedTarget) === true
         )) return
         setOpen(false)
+      }
+
+      const onEffortMenuKeyDown = (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          dismissEffortMenu(true)
+          return
+        }
+        const count = effortChoices.length
+        if (count === 0) return
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault()
+          setEffortMenuIndex(previous => (previous + (event.key === 'ArrowDown' ? 1 : -1) + count) % count)
+          return
+        }
+        if (event.key === 'Home') { event.preventDefault(); setEffortMenuIndex(0) }
+        if (event.key === 'End') { event.preventDefault(); setEffortMenuIndex(count - 1) }
+      }
+
+      const onEffortMenuBlur = (event) => {
+        if (event.relatedTarget instanceof Node && (
+          effortMenuRef.current?.contains(event.relatedTarget) === true
+          || effortButtonRef.current?.contains(event.relatedTarget) === true
+        )) return
+        setEffortMenuOpen(false)
       }
 
       const railSelect = (id) => {
@@ -1392,6 +1512,48 @@ window.__ModuleLoader__.load({
         ),
       )
 
+      const effortMenu = effortMenuOpen && effortChoices.length > 0
+        ? h('div', {
+            ref: effortMenuRef,
+            className: 't3mp-effort-menu',
+            style: effortMenuPos ?? { visibility: 'hidden', left: 0, top: 0 },
+            role: 'menu',
+            'aria-label': t('effort.title'),
+            onKeyDown: onEffortMenuKeyDown,
+            onBlur: onEffortMenuBlur,
+          },
+            effortChoices.map((choice, index) => {
+              const isSelected = effectiveEffort === choice.effort
+              return h('button', {
+                key: choice.key,
+                type: 'button',
+                role: 'menuitemradio',
+                'aria-checked': isSelected,
+                'data-t3mp-effort-item': '',
+                disabled: busy,
+                className: [
+                  't3mp-row',
+                  't3mp-effort-menu-item',
+                  isSelected && 't3mp-row-selected',
+                  effortMenuIndex === index && 't3mp-row-active',
+                ].filter(Boolean).join(' '),
+                onMouseEnter: () => { setEffortMenuIndex(index) },
+                onMouseDown: (event) => { event.preventDefault() },
+                onClick: () => { chooseEffortFromMenu(choice.effort) },
+              },
+                h('span', { className: 't3mp-row-main' },
+                  h('span', { className: 't3mp-row-title' },
+                    h('span', { className: 't3mp-row-name' }, choice.label),
+                  ),
+                ),
+                h('span', { className: 't3mp-row-end' },
+                  isSelected ? h(CheckIcon, { className: 't3mp-check' }) : null,
+                ),
+              )
+            }),
+          )
+        : null
+
       return h('div', {
         ref: rootRef,
         className: 't3mp-root',
@@ -1400,37 +1562,67 @@ window.__ModuleLoader__.load({
           if (event.target instanceof Element && event.target.closest('button') !== null) event.preventDefault()
         },
       },
-        h('button', {
-          ref: triggerRef,
-          type: 'button',
-          className: 't3mp-trigger',
-          'aria-label': triggerAria,
-          'aria-haspopup': 'dialog',
-          'aria-expanded': open,
-          title: `${triggerLabel} · ${toggleLabel()}`,
-          disabled: locked,
-          onClick: toggle,
+        h('div', {
+          ref: triggerShellRef,
+          className: locked === true ? 't3mp-trigger-shell t3mp-trigger-shell-disabled' : 't3mp-trigger-shell',
+          onClick: (event) => {
+            if (event.target instanceof Element && event.target.closest('button') !== null) return
+            if (locked !== true) toggle()
+          },
         },
-          current !== null
-            ? h(ProviderGlyph, { providerId: current.provider, name: currentRow?.providerName ?? current.provider, className: 't3mp-trigger-glyph' })
-            : h(ChevronDownIcon, { className: 't3mp-trigger-fallback' }),
-          h('span', { className: 't3mp-trigger-label' }, modelLabel),
+          h('button', {
+            ref: triggerRef,
+            type: 'button',
+            className: 't3mp-trigger',
+            'aria-label': triggerAria,
+            'aria-haspopup': 'dialog',
+            'aria-expanded': open,
+            title: `${triggerLabel} · ${toggleLabel()}`,
+            disabled: locked,
+            onClick: toggle,
+          },
+            current !== null
+              ? h(ProviderGlyph, { providerId: current.provider, name: currentRow?.providerName ?? current.provider, className: 't3mp-trigger-glyph' })
+              : h(ChevronDownIcon, { className: 't3mp-trigger-fallback' }),
+            h('span', { className: 't3mp-trigger-label' }, modelLabel),
+            triggerUnavailable
+              ? h('span', { className: 't3mp-badge' }, t('badge.unavailable'))
+              : null,
+          ),
           effortLabel === undefined
             ? null
-            : h('span', { className: 't3mp-trigger-effort', 'aria-hidden': 'true' },
-                h('span', { className: 't3mp-trigger-sep' }, '·'),
+            : h('button', {
+                ref: effortButtonRef,
+                type: 'button',
+                className: effortMenuOpen ? 't3mp-trigger-effort t3mp-trigger-effort-open' : 't3mp-trigger-effort',
+                'aria-label': t('effort.switchAria', { effort: effortLabel }),
+                'aria-haspopup': 'menu',
+                'aria-expanded': effortMenuOpen,
+                title: t('effort.switchAria', { effort: effortLabel }),
+                disabled: locked || busy,
+                onClick: toggleEffortMenu,
+              },
+                h('span', { className: 't3mp-trigger-sep', 'aria-hidden': 'true' }, '·'),
                 h('span', {
                   className: effectiveEffort === undefined
                     ? 't3mp-trigger-effort-chip t3mp-trigger-effort-default'
                     : 't3mp-trigger-effort-chip',
+                  'aria-hidden': 'true',
                 }, effortLabel),
               ),
-          triggerUnavailable
-            ? h('span', { className: 't3mp-badge' }, t('badge.unavailable'))
-            : null,
-          h(ChevronDownIcon, { className: open ? 't3mp-chevron t3mp-chevron-open' : 't3mp-chevron' }),
+          h('span', {
+            className: 't3mp-trigger-tail',
+            'aria-hidden': 'true',
+            onClick: (event) => {
+              event.stopPropagation()
+              if (locked !== true) toggle()
+            },
+          },
+            h(ChevronDownIcon, { className: open ? 't3mp-chevron t3mp-chevron-open' : 't3mp-chevron' }),
+          ),
         ),
         open ? ReactDOM.createPortal(panel, document.body) : null,
+        effortMenu === null ? null : ReactDOM.createPortal(effortMenu, document.body),
         toast === null ? null : h('div', { key: toast.seq, className: 't3mp-toast', role: 'status' }, toast.text),
       )
     }
@@ -1440,30 +1632,51 @@ window.__ModuleLoader__.load({
     const CSS = `
 .t3mp-root { position: relative; min-width: 0; }
 
-.t3mp-trigger {
+.t3mp-trigger-shell {
   display: flex; align-items: center; gap: 4px; min-width: 0;
   max-width: 220px; max-width: min(360px, 45cqw); height: 28px; padding: 0 4px 0 8px;
-  border: none; border-radius: 24px; outline: none; background: transparent;
+  border-radius: 24px; cursor: pointer;
+}
+.t3mp-trigger-shell:not(.t3mp-trigger-shell-disabled):hover { background: var(--dsw-alias-interactive-bg-hover); }
+.t3mp-trigger-shell:has(.t3mp-trigger:focus-visible),
+.t3mp-trigger-shell:has(.t3mp-trigger-effort:focus-visible) { box-shadow: 0 0 0 2px var(--dsw-alias-border-l3); }
+.t3mp-trigger-shell-disabled { cursor: default; }
+.t3mp-trigger {
+  display: flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto;
+  height: 28px; padding: 0; border: none; border-radius: 24px; outline: none; background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-size: 13px; line-height: 20px; font-weight: 500; cursor: pointer;
 }
-.t3mp-trigger:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
-.t3mp-trigger:focus-visible { box-shadow: 0 0 0 2px var(--dsw-alias-border-l3); }
+.t3mp-trigger:focus-visible, .t3mp-trigger-effort:focus-visible { outline: none; }
 .t3mp-trigger:disabled { color: var(--dsw-alias-label-dimmed); cursor: default; }
 .t3mp-trigger-label {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   display: var(--dsh-composer-model-text-display, block);
 }
-.t3mp-trigger-effort { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 104px; }
+.t3mp-trigger-effort {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 104px;
+  height: 24px; padding: 0 1px; margin: 0; border: none; border-radius: 8px;
+  background: transparent; color: inherit; font-family: inherit; cursor: pointer;
+}
 .t3mp-trigger-sep { flex: 0 0 auto; color: var(--dsw-alias-label-caption); font-size: 12px; line-height: 1; opacity: 0.72; }
 .t3mp-trigger-effort-chip {
   display: inline-block; min-width: 0; max-width: 88px; height: 18px; padding: 0 6px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border-radius: 6px; background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
   color: var(--dsw-alias-label-secondary); font-size: 11px; font-weight: 600; line-height: 18px;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 .t3mp-trigger-effort-default { background: transparent; box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2); color: var(--dsw-alias-label-caption); font-weight: 500; line-height: 16px; }
-.t3mp-trigger:disabled .t3mp-trigger-effort-chip { opacity: 0.55; }
+.t3mp-trigger-effort:hover:not(:disabled) .t3mp-trigger-effort-chip,
+.t3mp-trigger-effort-open .t3mp-trigger-effort-chip {
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+.t3mp-trigger-effort:hover:not(:disabled) .t3mp-trigger-effort-default,
+.t3mp-trigger-effort-open .t3mp-trigger-effort-default { box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary); }
+.t3mp-trigger-effort:disabled { cursor: default; }
+.t3mp-trigger-effort:disabled .t3mp-trigger-effort-chip { opacity: 0.55; }
+.t3mp-trigger-tail { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 28px; flex: 0 0 auto; }
 .t3mp-trigger-glyph, .t3mp-trigger-fallback { flex: 0 0 auto; }
 .t3mp-chevron { flex: 0 0 auto; color: var(--dsw-alias-label-caption); transition: transform 120ms ease; }
 .t3mp-chevron-open { transform: rotate(180deg); }
@@ -1493,6 +1706,19 @@ window.__ModuleLoader__.load({
 }
 /* Grow only when the host actually renders a footer option (e.g. Agent Team). */
 .t3mp-panel:has(.t3mp-options > *) { height: ${PANEL_HEIGHT_WITH_OPTIONS}px; }
+
+.t3mp-effort-menu {
+  position: fixed; z-index: 1100; min-width: 148px; max-width: 240px; padding: 4px;
+  border-radius: 12px; background: var(--dsw-specific-menu);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent);
+  color: var(--dsw-alias-label-primary);
+  --t3mp-hover-bg: color-mix(in srgb, var(--dsw-specific-menu) 88%, var(--dsw-alias-label-primary));
+  font-family: var(--dsw-font-family);
+}
+.t3mp-effort-menu .t3mp-row { padding: 8px 10px; }
+.t3mp-effort-menu .t3mp-row:focus-visible { outline: none; }
 
 .t3mp-rail { width: 44px; flex: 0 0 44px; overflow: hidden; background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 55%, transparent); }
 .t3mp-rail-inner { display: flex; flex-direction: column; gap: 4px; padding: 4px; height: 100%; overflow-y: auto; }

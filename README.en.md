@@ -14,11 +14,11 @@ An enhanced T3-style model picker for the [DeepSeek Harness](https://github.com/
 
 ![Enhanced T3 model picker: visible reasoning effort on the trigger plus Effort and Agent Team entries in the footer](https://raw.githubusercontent.com/DingLiPlus/dsh-t3-model-picker-enhanced/main/assets/preview.png)
 
-*Real DSH render: the single trigger shows the active effort (High), the Effort value is right-aligned, and the Agent Team entry uses the same muted label style with a brand-tinted enabled pill.*
+*Real DSH render: the trigger shows the active effort (High) and its capsule switches effort directly; the Effort value is right-aligned, and the Agent Team entry uses the same muted label style with a brand-tinted enabled pill.*
 
 ## What this fork adds
 
-- **Visible reasoning effort.** The trigger remains a single button. The active effort appears as a subtle capsule beside the model name, e.g. `deepseek-flash · [High]`. Labels come from the host; no hard-coded effort levels or rank colors. Models without reasoning metadata omit it entirely; unresolved provider defaults show a muted “默认”.
+- **Visible reasoning effort, independently switchable.** The trigger splits into two hit targets: the model icon, name and chevron open the model picker; the subtle capsule beside the model name opens a compact effort menu directly, and choosing a level switches effort without opening the picker. Labels come from the host; no hard-coded effort levels or rank colors. Models without reasoning metadata omit the capsule entirely; unresolved provider defaults show a muted “默认”. The capsule menu supports arrow-key cycling, Home/End, Enter and Esc, returns focus to the capsule, and is disabled while busy or locked. The footer Effort row is unchanged.
 - **Agent Team collaboration entry restored.** The original picker shadows the shipped model menu but did not host its child slots, hiding the host-provided Agent Team option. This fork renders registered `conversation.input.model.options` entries in the footer and opens the official `conversation.input.model.pane` detail view. The native switch, localized copy, failure reporting and disable-confirmation overlay are reused from the host. Entries are read dynamically and updates are observed; future host menu additions appear automatically.
 - **All group in the rail.** A grid-icon All button sits directly below Favorites, above the divider, and provider buttons follow in catalog order underneath it. All lists every model from every provider in catalog order; each row keeps its provider footer, star toggle and `Cmd/Ctrl+1…9` jump. Favorite toggles made there keep the All pane open. Defaults are unchanged: Favorites opens when it has entries, otherwise the current model's provider; returning from a detail pane restores the previously active group.
 - **Current model is unmistakable.** The in-use row gets a 1px brand-colored rounded border and a tinted fill, a semibold name and a brand-tinted check mark, with no text pill. The border and tint stay in place under keyboard highlight and hover instead of being washed out by the neutral hover color. The selected reasoning-effort row uses the same treatment.
@@ -58,7 +58,7 @@ npm test
 npm run check
 ```
 
-`test.cjs` uses jsdom and React 18 and covers ten test groups: effort display states, footer placement, host entry injection/localization, switch success/failure/retry, dismiss and busy locking, pane navigation/focus restoration, missing/dynamic/throwing entries, the All group's rail placement with full-catalog ordering and cross-provider selection, the All/Favorites interplay, and the current-model 1px border/tint, symmetric list gutters, matching footer-row hover geometry and color, and marker migration after switching.
+`test.cjs` uses jsdom and React 18 and covers twelve test groups: effort display states, the capsule's independent effort menu and selection, its keyboard cycling/Escape/focus return and hand-off with the main trigger, footer placement, host entry injection/localization, switch success/failure/retry, dismiss and busy locking, pane navigation/focus restoration, missing/dynamic/throwing entries, the All group's rail placement with full-catalog ordering and cross-provider selection, the All/Favorites interplay, and the current-model 1px border/tint, symmetric list gutters, matching footer-row hover geometry and color, and marker migration after switching.
 
 ## Compatibility
 

@@ -244,7 +244,12 @@ test('trigger externally shows host-defined effort for default, explicit, fallba
     const chip = m.q('.t3mp-trigger-effort-chip');
     assert.equal(chip.textContent, '高');
     assert.equal(chip.classList.contains('t3mp-trigger-effort-default'), false);
-    assert.equal(m.q('.t3mp-trigger-effort').getAttribute('aria-hidden'), 'true');
+    const effortButton = m.q('.t3mp-trigger-effort');
+    assert.equal(effortButton.tagName, 'BUTTON');
+    assert.equal(effortButton.getAttribute('aria-haspopup'), 'menu');
+    assert.equal(effortButton.getAttribute('aria-expanded'), 'false');
+    assert.match(effortButton.getAttribute('aria-label'), /切换推理等级/);
+    assert.match(effortButton.getAttribute('aria-label'), /高/);
     assert.match(trigger.getAttribute('aria-label'), /DeepSeek-R1/);
     assert.match(trigger.getAttribute('aria-label'), /高/);
     assert.match(trigger.getAttribute('title'), /DeepSeek-R1 · 高/);
@@ -270,6 +275,83 @@ test('trigger externally shows host-defined effort for default, explicit, fallba
     assert.equal(m.q('.t3mp-trigger-label').textContent, 'DeepSeek-NoReason');
     await m.open();
     assert.equal(m.pq('.t3mp-effort-row'), null);
+  } finally { await m.close(); }
+});
+
+test('effort capsule opens its own menu and switches effort without opening the model picker', async () => {
+  const m = await mount({});
+  try {
+    const chipButton = m.q('.t3mp-trigger-effort');
+    await clickIn(chipButton);
+    assert.equal(m.panel(), null, 'model picker must stay closed');
+    let menu = document.body.querySelector('.t3mp-effort-menu');
+    assert.ok(menu, 'compact effort menu is portaled');
+    assert.equal(menu.getAttribute('role'), 'menu');
+    assert.equal(menu.getAttribute('aria-label'), '推理等级');
+    assert.equal(chipButton.getAttribute('aria-expanded'), 'true');
+    assert.equal(menu.style.visibility, '', 'menu is measured and visible');
+
+    const items = [...menu.querySelectorAll('[data-t3mp-effort-item]')];
+    assert.deepEqual(items.map(item => item.querySelector('.t3mp-row-name').textContent), ['低', '中', '高']);
+    const selected = items.find(item => item.getAttribute('aria-checked') === 'true');
+    assert.equal(selected.querySelector('.t3mp-row-name').textContent, '高');
+    assert.equal(document.activeElement, selected, 'active level receives focus; actual=' + describeActive());
+
+    await clickIn(items[0]);
+    assert.deepEqual(m.fixture.selections, [{ provider: 'deepseek', model: 'deepseek-reasoner', reasoningEffort: 'low' }]);
+    assert.equal(document.body.querySelector('.t3mp-effort-menu'), null);
+    assert.equal(m.panel(), null);
+    assert.equal(m.q('.t3mp-trigger-effort-chip').textContent, '低');
+    assert.equal(m.q('.t3mp-trigger-label').textContent, 'DeepSeek-R1', 'model stays unchanged');
+    await settle();
+    assert.equal(document.activeElement, m.q('.t3mp-trigger-effort'), 'focus returns to the capsule; actual=' + describeActive());
+
+    await clickIn(m.q('.t3mp-trigger-effort'));
+    const current = document.body.querySelector('.t3mp-effort-menu [aria-checked="true"]');
+    assert.equal(current.querySelector('.t3mp-row-name').textContent, '低');
+    await clickIn(current);
+    assert.equal(document.body.querySelector('.t3mp-effort-menu'), null, 'selecting the active level closes the menu');
+    assert.equal(m.fixture.selections.length, 1, 'selecting the active level does not submit again');
+    assert.equal(document.activeElement, m.q('.t3mp-trigger-effort'));
+  } finally { await m.close(); }
+});
+
+test('effort menu supports keyboard navigation and Escape, and hands off with the main trigger', async () => {
+  const m = await mount({});
+  try {
+    const chipButton = m.q('.t3mp-trigger-effort');
+    const menu = () => document.body.querySelector('.t3mp-effort-menu');
+    const activeItem = () => document.activeElement;
+    await clickIn(chipButton);
+    assert.equal(activeItem().querySelector('.t3mp-row-name').textContent, '高');
+
+    await act(async () => { activeItem().dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
+    await settle();
+    assert.equal(activeItem().querySelector('.t3mp-row-name').textContent, '低', 'ArrowDown wraps from the last level to the first');
+    await act(async () => { activeItem().dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); });
+    await settle();
+    assert.equal(activeItem().querySelector('.t3mp-row-name').textContent, '高', 'ArrowUp wraps back');
+
+    await act(async () => { activeItem().dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await settle();
+    assert.equal(menu(), null);
+    assert.equal(m.fixture.selections.length, 0);
+    assert.equal(document.activeElement, m.q('.t3mp-trigger-effort'), 'Escape restores focus to the capsule');
+
+    await clickIn(m.q('.t3mp-trigger-effort'));
+    assert.ok(menu());
+    await clickIn(triggerOf(m));
+    assert.equal(menu(), null, 'main trigger closes the effort menu');
+    assert.ok(m.panel(), 'main trigger still opens the model picker');
+
+    await clickIn(m.q('.t3mp-trigger-effort'));
+    assert.equal(m.panel(), null, 'capsule closes the model picker');
+    assert.ok(menu(), 'and opens the effort menu directly');
+
+    await act(async () => { document.body.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true })); });
+    await settle();
+    assert.equal(menu(), null, 'outside press closes the effort menu');
+    assert.equal(m.panel(), null);
   } finally { await m.close(); }
 });
 
@@ -356,6 +438,7 @@ test('host dismiss() closes the picker without restoring focus; busy state reach
   m = await mount({ locked: true, state: makeSnapshot({ provider: 'deepseek', model: 'deepseek-reasoner' }) });
   try {
     assert.equal(triggerOf(m).disabled, true);
+    assert.equal(m.q('.t3mp-trigger-effort').disabled, true, 'locked owner also disables the effort capsule');
   } finally { await m.close(); }
 
   m = await mount({});
@@ -364,6 +447,7 @@ test('host dismiss() closes the picker without restoring focus; busy state reach
     assert.equal(m.pq('[data-testid="team-option"]').disabled, false);
     await act(async () => { m.fixture.setSnapshot({ ...m.fixture.directory.store.getSnapshot(), status: 'selecting' }); });
     assert.equal(m.pq('[data-testid="team-option"]').disabled, true, 'busy picker locks host option entry');
+    assert.equal(m.q('.t3mp-trigger-effort').disabled, true, 'busy selection locks the effort capsule');
   } finally { await m.close(); }
 });
 
