@@ -1,6 +1,6 @@
 {
   "name": "dsh-t3-model-picker-enhanced",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "为 DeepSeek Harness 输入框打造的 T3 风格模型选择器增强版。提供便捷的模型切换能力，显著提高多供应商多模型的情况下模型切换体验和效率。",
   "type": "module",
   "license": "MIT",
