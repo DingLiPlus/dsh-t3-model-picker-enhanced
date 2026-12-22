@@ -672,6 +672,7 @@ test('plugin metadata exports the localized display name, description and a self
   assert.equal(pkg.description, expectedDescription);
   assert.equal(pkg.exports['./locale/*.json'], './locale/*.json');
   assert.equal(pkg.exports['./icon'], './icon.svg');
+  assert.equal(pkg.icon, 'icon.svg', 'top-level icon is read directly from the manifest');
   assert.equal(pkg.files.includes('locale/*.json'), true, 'locale resources are packed');
   assert.equal(pkg.files.includes('icon.svg'), true, 'icon is packed');
   for (const locale of ['zh', 'en']) {

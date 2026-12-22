@@ -34,6 +34,7 @@
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
+  "icon": "icon.svg",
   "scripts": {
     "test": "node test.cjs",
     "check": "node --check client.js && node --check test.cjs && node --check index.js"
