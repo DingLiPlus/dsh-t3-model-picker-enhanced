@@ -1,7 +1,7 @@
 {
   "name": "dsh-t3-model-picker-enhanced",
   "version": "0.3.0",
-  "description": "Enhanced unofficial fork of dsh-t3-model-picker for DeepSeek Harness: exposes the active reasoning effort on the trigger and restores the host Agent Team collaboration option.",
+  "description": "为 DeepSeek Harness 输入框打造的 T3 风格模型选择器增强版。提供便捷的模型切换能力，显著提高多供应商多模型的情况下模型切换体验和效率。",
   "type": "module",
   "license": "MIT",
   "author": "yusufameri",
@@ -30,6 +30,8 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -40,6 +42,8 @@
     "index.js",
     "client.js",
     "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
     "README.md",
     "README.en.md",
     "CHANGELOG.md",

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Plugin Manager now shows the display name **DSH 模型选择器** and the Chinese description “为 DeepSeek Harness 输入框打造的 T3 风格模型选择器增强版。提供便捷的模型切换能力，显著提高多供应商多模型的情况下模型切换体验和效率。” through exported `locale/*.json` metadata; the package description and exports carry the same metadata.
+- Added an original self-contained 36×36 SVG icon (`icon.svg`) showing a three-row model list with the active row highlighted and checked. The icon leaves the surrounding tile to Plugin Manager and stays readable in light and dark themes.
+
 ## 0.3.0 — 2026-12-22
 
 ### Added

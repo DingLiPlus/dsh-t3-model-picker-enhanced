@@ -663,6 +663,39 @@ test('current model gets a 1px brand border and tint, without bars or a text pil
   } finally { win.localStorage.clear(); await m.close(); }
 });
 
+test('plugin metadata exports the localized display name, description and a self-contained icon', async () => {
+  const path = require('node:path');
+  const pkgDir = __dirname;
+  const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
+  const expectedTitle = 'DSH 模型选择器';
+  const expectedDescription = '为 DeepSeek Harness 输入框打造的 T3 风格模型选择器增强版。提供便捷的模型切换能力，显著提高多供应商多模型的情况下模型切换体验和效率。';
+  assert.equal(pkg.description, expectedDescription);
+  assert.equal(pkg.exports['./locale/*.json'], './locale/*.json');
+  assert.equal(pkg.exports['./icon'], './icon.svg');
+  assert.equal(pkg.files.includes('locale/*.json'), true, 'locale resources are packed');
+  assert.equal(pkg.files.includes('icon.svg'), true, 'icon is packed');
+  for (const locale of ['zh', 'en']) {
+    const meta = JSON.parse(fs.readFileSync(path.join(pkgDir, 'locale', locale + '.json'), 'utf8'));
+    assert.deepEqual(Object.keys(meta), ['meta']);
+    assert.equal(meta.meta.title, expectedTitle, locale + ' title');
+    assert.equal(meta.meta.description, expectedDescription, locale + ' description');
+  }
+  const iconPath = path.join(pkgDir, 'icon.svg');
+  const icon = fs.readFileSync(iconPath, 'utf8');
+  assert.ok(fs.statSync(iconPath).size <= 256 * 1024, 'icon stays under the host size limit');
+  const svg = new JSDOM(icon, { contentType: 'image/svg+xml' }).window.document.documentElement;
+  assert.equal(svg.tagName, 'svg');
+  assert.equal(svg.getAttribute('width'), '36');
+  assert.equal(svg.getAttribute('height'), '36');
+  assert.equal(svg.getAttribute('viewBox'), '0 0 36 36');
+  assert.equal(/<(script|style|image|foreignObject|text)\b/i.test(icon), false, 'icon is self-contained vector geometry');
+  assert.equal(/\son[a-z]+\s*=/i.test(icon), false, 'icon carries no event handlers');
+  assert.equal(/<rect[^>]*width="36"[^>]*height="36"/.test(icon), false, 'icon leaves the surrounding tile to Plugin Manager');
+  const ids = [...icon.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(ids.length, 1);
+  assert.equal(new Set(ids).size, ids.length, 'SVG ids are unique');
+});
+
 
 (async () => {
   const write = (fd, text) => fs.writeSync(fd, text + '\n');

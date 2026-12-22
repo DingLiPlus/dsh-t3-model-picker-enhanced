@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="dshModelPickerSelected" x1="7" y1="14.25" x2="29" y2="21.75" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5B9BFF"/>
+      <stop offset="1" stop-color="#2E5CE6"/>
+    </linearGradient>
+  </defs>
+  <rect x="7" y="6.25" width="15" height="6.5" rx="3.25" fill="#A6CEFF"/>
+  <rect x="7" y="14.25" width="22" height="7.5" rx="3.75" fill="url(#dshModelPickerSelected)"/>
+  <path d="M20.15 18.1L22.35 20.3L26.35 16.1" stroke="#FFFFFF" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="12" y="23.25" width="17" height="6.5" rx="3.25" fill="#77ADFF"/>
+</svg>
