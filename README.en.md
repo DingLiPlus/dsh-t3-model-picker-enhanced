@@ -58,6 +58,8 @@ npm test
 npm run check
 ```
 
+Releases are prepared by release-please and published with npm Trusted Publishing; see [RELEASING.md](RELEASING.md) (Chinese).
+
 `test.cjs` uses jsdom and React 18 and covers thirteen test groups: effort display states, the capsule's independent effort menu and selection, its keyboard cycling/Escape/focus return and hand-off with the main trigger, footer placement, host entry injection/localization, switch success/failure/retry, dismiss and busy locking, pane navigation/focus restoration, missing/dynamic/throwing entries, the All group's rail placement with full-catalog ordering and cross-provider selection, the All/Favorites interplay, the current-model 1px border/tint with symmetric list gutters and matching footer-row hover geometry, and marker migration after switching, plus exported display metadata, bilingual locale files and the self-contained SVG icon.
 
 ## Compatibility
