@@ -2,10 +2,18 @@
 
 ## [0.4.0](https://github.com/DingLiPlus/dsh-t3-model-picker-enhanced/compare/v0.3.1...v0.4.0) (2026-12-29)
 
+### 修复
+
+* **兼容 dsh-connect-workbuddy**：底栏「会话账号」菜单恢复中文显示，不再出现 `sessionAccount.title` 这类原始键名。
 
 ### 新增
 
-* **picker:** align session-account row with the Effort row and support host model-label slot ([8702095](https://github.com/DingLiPlus/dsh-t3-model-picker-enhanced/commit/87020952109cdcb76e3f37eb65a7d1bbd3247b91))
+* **模型行与触发器支持插件标签**：渲染 `conversation.input.model.label` 贡献，模型行可显示汇率倍率、促销徽章（如「订阅优先」）、忙闲图标（如「空闲」）与新模型标记；未安装相关插件时按官方布局回退绘制目录徽章（触发器徽章在名字前、菜单行在名字后）。
+* **「会话账号」行与「推理等级」对齐**：底栏行采用同一套几何、弱化标签与悬停底色；点击行打开面板内详情页（返回 + 标题 + 账号选项行，Esc 返回列表），不再在底栏原地展开；其他插件条目保持原生行为。
+
+### 测试
+
+* 随包测试扩充至 19 个用例，覆盖以上行为与缺失/异常条目的降级路径。
 
 ## 0.3.1 — 2026-12-22
 
