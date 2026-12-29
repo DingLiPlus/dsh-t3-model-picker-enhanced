@@ -9,13 +9,14 @@
    - 把本版本条目写进 `CHANGELOG.md`（`feat` → 新增，`fix` → 修复，`perf` / `refactor` → 改进；`docs` / `test` / `chore` / `ci` 不列出）；
    - 0.x 阶段 `feat` 与破坏性变更都只升次版本号（`bump-minor-pre-major: true`）。
 2. **审核 Release PR（发布审批点）**：核对版本号，并把 `CHANGELOG.md` 本版本一节润色成面向用户的更新日志（新增、改进、修复三类，没有就写“无”，用简体中文，不照搬 commit 信息）。直接编辑 PR 分支上的 `CHANGELOG.md` 并推送。
-3. **合并 Release PR 即批准发布**。同一次 workflow 运行中 release-please 会打 `vX.Y.Z` 标签并创建 GitHub Release（正文取自审核过的 CHANGELOG 条目）；随后 `publish` job 会：
+3. **合并 Release PR 即批准发布**。同一次 workflow 运行中 release-please 会打 `vX.Y.Z` 标签并创建 GitHub Release（正文为 release-please 按 commit 自动生成的条目——PR 分支上对 `CHANGELOG.md` 的手工润色只保证仓库内 CHANGELOG 正确，不会进入 Release 正文）；随后 `publish` job 会：
    - 检出该标签并校验与 `package.json.version` 一致；
    - 安装测试依赖（`npm install --no-audit --no-fund --no-package-lock`），运行 `npm run check` 与 `npm test`；
    - 若 npm 已有同版本则跳过上传；否则 `npm publish --access public --tag latest|next`（Trusted Publishing 自动附带 provenance）；
    - 轮询确认版本可从 npm 官方源读取。
    - 正式版发到 `latest`，预发布版（`vX.Y.Z-beta.1`）发到 `next`。
-4. 备选路径：
+4. **合并后用润色稿覆盖 Release 正文**：把审核过的更新日志存为外层 `release-notes-X.Y.Z.md`，执行 `gh release edit vX.Y.Z --notes-file release-notes-X.Y.Z.md`，并回读正文确认；否则 Release 页面展示的就是未经润色的自动生成内容。
+5. 备选路径：
    - 手动 `gh release create vX.Y.Z --target main --title "vX.Y.Z" --notes-file release-notes.md`：`release` 事件会触发 `publish` job。
    - 在 Actions 页面手动运行 **Release and publish to npm** 并输入已有标签（如 `v0.3.1`）补发；npm 已有同版本则安全跳过。
 
