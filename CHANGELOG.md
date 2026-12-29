@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/DingLiPlus/dsh-t3-model-picker-enhanced/compare/v0.3.1...v0.4.0) (2026-12-29)
+
+
+### 新增
+
+* **picker:** align session-account row with the Effort row and support host model-label slot ([8702095](https://github.com/DingLiPlus/dsh-t3-model-picker-enhanced/commit/87020952109cdcb76e3f37eb65a7d1bbd3247b91))
+
 ## 0.3.1 — 2026-12-22
 
 ### Changed
