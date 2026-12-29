@@ -526,6 +526,32 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Catalog badge tones the host's own Tag paints; unknown tones fall back to neutral. */
+    const MODEL_BADGE_TONES = new Set(['neutral', 'info', 'success', 'warning'])
+
+    /**
+     * Pick the label entry the host would render for one provider. The slot is
+     * `single` on some hosts (one cell, its component draws every provider) and
+     * `keyed` on newer ones (one cell per provider id). Either way the lowest
+     * priority inside a cell renders; entries without a key serve every provider.
+     */
+    const pickLabelEntry = (entries, providerId) => {
+      let best = null
+      let bestPriority = 0
+      for (const entry of entries) {
+        if (entry === null || typeof entry !== 'object') continue
+        const options = entry?.options ?? {}
+        const key = options.key
+        if (typeof key === 'string' && key !== providerId) continue
+        const priority = typeof options.priority === 'number' ? options.priority : 0
+        if (best === null || priority < bestPriority) {
+          best = entry
+          bestPriority = priority
+        }
+      }
+      return best
+    }
+
     /**
      * The composer's model seat: trigger plus, while open, the T3-shaped card.
      * @param props - owner share (`locked`), the injected face, and the `t` seat.
@@ -533,7 +559,8 @@ window.__ModuleLoader__.load({
      */
     function ModelPicker({
       locked, available, directory, load, select, favorites, routable, t,
-      useProjection, sessionId, bindLocale, readOptionEntries, readPaneEntries, subscribeOptionEntries, ...entryHostProps
+      resolveText, useProjection, sessionId, bindLocale,
+      readOptionEntries, readPaneEntries, readLabelEntries, subscribeOptionEntries, ...entryHostProps
     }) {
       const state = useSnapshot(directory)
       const catalog = useSnapshot(routable)
@@ -573,6 +600,7 @@ window.__ModuleLoader__.load({
       const railRef = useRef(null)
       const rowRefs = useRef([])
       const toastSeq = useRef(0)
+      const inlineMenuRef = useRef(null)
       const lastActionRef = useRef('load')
       // Where a detail pane returns to: the model view and search behind it.
       const detailReturnRef = useRef({ pane: 'favorites', query: '' })
@@ -716,6 +744,64 @@ window.__ModuleLoader__.load({
       const busy = state.status === 'selecting'
       const waiting = current === null && state.status === 'loading'
 
+      // Host model-label contributions (rate multipliers, promo and load marks,
+      // catalog badges). Read live like the option entries; the slot
+      // subscription below re-renders when a plugin registers or withdraws one.
+      const labelEntriesNow = typeof readLabelEntries === 'function' ? readLabelEntries() : []
+
+      /** The catalog badge chip, mirroring the shipped fallback: nothing when the text resolves empty. */
+      const renderModelBadge = (model) => {
+        const badge = model?.badge
+        if (badge === null || typeof badge !== 'object' || typeof resolveText !== 'function') return null
+        let text = ''
+        try { text = resolveText(badge.text) } catch (error) { text = '' }
+        if (typeof text !== 'string' || text.trim() === '') return null
+        const tone = MODEL_BADGE_TONES.has(badge.tone) ? badge.tone : 'neutral'
+        return h('span', { className: `t3mp-model-badge t3mp-model-badge-${tone}`, title: text }, text)
+      }
+
+      /** The shipped label fallback: badge before the name on the trigger, after it in menus. */
+      const renderLabelFallback = (model, placement, name) => {
+        const badgeNode = renderModelBadge(model)
+        if (badgeNode === null) return name
+        return placement === 'trigger'
+          ? h('span', { className: 't3mp-badged-name' }, badgeNode, ' ', h('span', { className: 't3mp-badged-name-text' }, name))
+          : h('span', { className: 't3mp-badged-name' }, h('span', { className: 't3mp-badged-name-text' }, name), ' ', badgeNode)
+      }
+
+      /**
+       * One model label: the host contribution when the label slot holds an
+       * occupant, the badge-aware fallback otherwise. Mirrors the shipped
+       * renderSlot owner props so existing contributors keep working unchanged.
+       */
+      const renderModelLabelNode = (providerId, providerName, model, placement, selected) => {
+        const name = model?.name ?? ''
+        const fallback = renderLabelFallback(model, placement, name)
+        const entry = pickLabelEntry(labelEntriesNow, providerId)
+        const Cell = entry?.component
+        if (Cell === undefined || (typeof Cell !== 'function' && (typeof Cell !== 'object' || Cell === null))) return fallback
+        let injected = {}
+        if (typeof entry?.inject === 'function') {
+          try {
+            const value = entry.inject(sessionId)
+            if (value !== null && typeof value === 'object') injected = value
+          } catch (error) { injected = {} }
+        }
+        const { hooks: _entryHooks, keyedHooks: _entryKeyedHooks, ...injectedRest } = injected
+        const entryLocale = entry?.locale !== undefined ? entry.locale : entry?.options?.locale
+        const localeT = typeof bindLocale === 'function' && typeof entryLocale === 'string' && entryLocale.length > 0
+          ? bindLocale(entryLocale)
+          : null
+        return h(HostEntryBoundary, { fallback }, h(Cell, {
+          ...injectedRest,
+          provider: { id: providerId, name: providerName },
+          model,
+          placement,
+          selected,
+          t: typeof injectedRest.t === 'function' ? injectedRest.t : (typeof localeT === 'function' ? localeT : t),
+        }))
+      }
+
       const modelLabel = waiting
         ? t('trigger.loading')
         : currentRow?.model.name
@@ -820,6 +906,31 @@ window.__ModuleLoader__.load({
       // Official panes call dismiss() before raising the disable-confirmation
       // overlay. Close this card without stealing focus from that overlay.
       const dismissOptionPane = useCallback(() => { close(false) }, [close])
+
+      // The session-account detail body renders the host trigger + inline
+      // submenu pair. Expand it once so the pane shows the option rows (the
+      // trigger itself stays hidden); Esc is handled on the pane wrapper.
+      useEffect(() => {
+        if (optionPane?.optionEntry === undefined) return undefined
+        let cancelled = false
+        let attempts = 0
+        const expand = () => {
+          if (cancelled) return
+          const root = inlineMenuRef.current
+          if (root === null) return
+          if (root.querySelector('.dsm-workbuddy-session-submenu') !== null) return
+          const trigger = root.querySelector('.dsm-workbuddy-session-trigger')
+          if (trigger !== null && trigger.disabled !== true) {
+            trigger.click()
+            root.querySelector('.dsm-workbuddy-session-option:not(:disabled)')?.focus()
+            return
+          }
+          attempts += 1
+          if (attempts <= 10) setTimeout(expand, 100)
+        }
+        expand()
+        return () => { cancelled = true }
+      }, [optionPane])
 
       const reportOptionFailure = useCallback((message) => {
         setOptionError(message === undefined || message === null
@@ -1195,7 +1306,8 @@ window.__ModuleLoader__.load({
         },
           h('span', { className: 't3mp-row-main' },
             h('span', { className: 't3mp-row-title' },
-              h('span', { className: 't3mp-row-name' }, row.model.name),
+              h('span', { className: 't3mp-row-name' },
+                renderModelLabelNode(row.provider, row.providerName, row.model, 'option', isSelected)),
               row.unavailable ? h('span', { className: 't3mp-badge' }, t('badge.unavailable')) : null,
             ),
             h('span', { className: 't3mp-row-footer' },
@@ -1374,7 +1486,10 @@ window.__ModuleLoader__.load({
         }, h(ChevronRightIcon, { className: 't3mp-back-icon' }), t('effort.back')),
         h('span', { className: 't3mp-pane-title' }, detailTitle),
         effortPane && current !== null
-          ? h('span', { className: 't3mp-pane-context', title: modelLabel }, modelLabel)
+          ? h('span', { className: 't3mp-pane-context', title: modelLabel },
+              currentRow !== undefined
+                ? renderModelLabelNode(currentRow.provider, currentRow.providerName, currentRow.model, 'menu', true)
+                : modelLabel)
           : null,
       )
 
@@ -1427,7 +1542,11 @@ window.__ModuleLoader__.load({
           useProjection,
           sessionId,
           ...injected,
-          t: typeof localeT === 'function' ? localeT : t,
+          // A contributor that injects its own `t` (its own locale namespace)
+          // keeps it: overriding it here would leave components like the
+          // session-account menu resolving their keys against this plugin's
+          // namespace and render raw keys such as `sessionAccount.title`.
+          t: typeof injected.t === 'function' ? injected.t : (typeof localeT === 'function' ? localeT : t),
           locked: locked === true || busy,
           dismiss: dismissOptionPane,
           openPane: openOptionPane,
@@ -1449,6 +1568,27 @@ window.__ModuleLoader__.load({
       }
 
       const optionEntries = typeof readOptionEntries === 'function' ? readOptionEntries() : []
+
+      // The WorkBuddy session-account entry renders its own trigger + inline
+      // submenu. Re-key its second level onto the Effort-page interaction:
+      // clicking the footer row opens the T3 detail pane instead of expanding
+      // in place. Entries with other ids keep their native behavior.
+      const openSessionAccountPane = (event) => {
+        const target = event.target instanceof Element ? event.target : null
+        const trigger = target?.closest('.dsm-workbuddy-session-trigger') ?? null
+        if (trigger === null || trigger.disabled === true) return
+        const entry = optionEntries.find(item => item?.options?.id === 'workbuddy-session-account')
+        if (entry === undefined) return
+        event.preventDefault()
+        event.stopPropagation()
+        const label = trigger.querySelector('.dsm-workbuddy-session-trigger-label')?.textContent
+        openOptionPane({
+          key: 'workbuddy-session-account',
+          title: typeof label === 'string' && label !== '' ? label : t('option.untitled'),
+          optionEntry: entry,
+        })
+      }
+
       const seenOptionIds = new Set()
       const optionItems = []
       for (let index = 0; index < optionEntries.length; index += 1) {
@@ -1467,13 +1607,16 @@ window.__ModuleLoader__.load({
           detailPane && 't3mp-options-hidden',
           agentTeam?.enabled === true && 't3mp-options-on',
         ].filter(Boolean).join(' '),
+        onClickCapture: openSessionAccountPane,
       }, optionItems)
 
-      const paneEntries = optionDetail && typeof readPaneEntries === 'function' ? readPaneEntries() : []
-      const paneEntry = optionDetail
+      const inlineMenuMode = optionPane?.optionEntry !== undefined
+      const paneEntries = optionDetail && !inlineMenuMode && typeof readPaneEntries === 'function' ? readPaneEntries() : []
+      const paneEntry = optionDetail && !inlineMenuMode
         ? paneEntries.find(entry => entry?.options?.key === optionPane.key)
         : undefined
       const hostPaneNode = paneEntry === undefined ? null : renderHostEntry(paneEntry, 'pane', 0)
+      const inlineMenuNode = inlineMenuMode ? renderHostEntry(optionPane.optionEntry, 'option-pane', 0) : null
 
       const optionDetailBody = optionDetail && h('div', {
         className: 't3mp-list t3mp-option-body scrollable',
@@ -1482,9 +1625,25 @@ window.__ModuleLoader__.load({
           if (optionError !== null && (event.key === 'Enter' || event.key === ' ')) setOptionError(null)
         },
       },
-        hostPaneNode === null
-          ? h('div', { className: 't3mp-status' }, t('option.unavailable'))
-          : h('div', { className: 't3mp-option-card' }, hostPaneNode),
+        inlineMenuMode
+          ? h('div', {
+              ref: inlineMenuRef,
+              className: 't3mp-option-inline',
+              onKeyDownCapture: (event) => {
+                if (event.key !== 'Escape') return
+                // The host submenu stops Escape propagation to run its own
+                // collapse; capture it here first so Esc returns to the list.
+                event.preventDefault()
+                event.stopPropagation()
+                leaveOptionPane()
+              },
+            },
+              inlineMenuNode === null
+                ? h('div', { className: 't3mp-status' }, t('option.unavailable'))
+                : inlineMenuNode)
+          : hostPaneNode === null
+            ? h('div', { className: 't3mp-status' }, t('option.unavailable'))
+            : h('div', { className: 't3mp-option-card' }, hostPaneNode),
         optionError === null
           ? null
           : h('div', { className: 't3mp-option-error', role: 'alert' }, optionError),
@@ -1584,7 +1743,10 @@ window.__ModuleLoader__.load({
             current !== null
               ? h(ProviderGlyph, { providerId: current.provider, name: currentRow?.providerName ?? current.provider, className: 't3mp-trigger-glyph' })
               : h(ChevronDownIcon, { className: 't3mp-trigger-fallback' }),
-            h('span', { className: 't3mp-trigger-label' }, modelLabel),
+            h('span', { className: 't3mp-trigger-label' },
+              currentRow !== undefined
+                ? renderModelLabelNode(currentRow.provider, currentRow.providerName, currentRow.model, 'trigger', true)
+                : modelLabel),
             triggerUnavailable
               ? h('span', { className: 't3mp-badge' }, t('badge.unavailable'))
               : null,
@@ -1686,6 +1848,17 @@ window.__ModuleLoader__.load({
   border-radius: 6px; color: var(--dsw-alias-label-caption);
   font-size: 10px; line-height: 15px; font-weight: 500; white-space: nowrap;
 }
+
+/* Catalog badge chip in the label fallback, painted with the host Tag's tokens. */
+.t3mp-model-badge {
+  display: inline-flex; align-items: center; flex: 0 0 auto;
+  padding: 0 6px; border-radius: 999px;
+  font-size: 10px; line-height: 16px; font-weight: 600; white-space: nowrap;
+}
+.t3mp-model-badge-neutral { color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-module-platform); }
+.t3mp-model-badge-info { color: var(--dsw-alias-state-business-primary); background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent); }
+.t3mp-model-badge-success { color: var(--dsw-alias-state-success-primary); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); }
+.t3mp-model-badge-warning { color: var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent); }
 
 .t3mp-panel {
   position: fixed; z-index: 1100; display: flex; flex-direction: row;
@@ -1865,6 +2038,53 @@ window.__ModuleLoader__.load({
 .t3mp-options-on [data-model-menu-pane="agent-team"] > span + span::before {
   content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--dsw-alias-brand-primary);
 }
+/* WorkBuddy session-account row: the same full-bleed Effort-row geometry and
+   language (muted label, primary value right-aligned, shared hover fill). */
+.t3mp-options .dsm-workbuddy-session-trigger {
+  box-sizing: border-box; display: flex; align-items: center; width: 100%; height: 34px;
+  margin: 0; padding: 8px 12px; gap: 8px; border: none; border-radius: 0;
+  background: transparent; font-family: inherit; font-size: 12px; line-height: normal;
+  color: inherit; text-align: left; cursor: pointer; transition: background-color 100ms ease;
+}
+.t3mp-options .dsm-workbuddy-session-trigger:hover:not(:disabled),
+.t3mp-options .dsm-workbuddy-session-trigger:focus-visible {
+  background: var(--t3mp-hover-bg);
+  outline: none;
+}
+.t3mp-options .dsm-workbuddy-session-trigger:disabled { cursor: default; }
+.t3mp-options .dsm-workbuddy-session-trigger-label { color: var(--dsw-alias-label-caption); }
+.t3mp-options .dsm-workbuddy-session-trigger-value {
+  flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-primary);
+}
+.t3mp-options .dsm-workbuddy-session-chevron { flex: 0 0 auto; color: var(--dsw-alias-label-caption); }
+
+/* Session-account detail body: the host entry renders a trigger + inline
+   submenu pair; the trigger is hidden and the submenu rows inherit the
+   Effort-page look (full-bleed rows, shared hover fill, muted details). */
+.t3mp-option-inline { display: flex; flex-direction: column; min-width: 0; }
+.t3mp-option-inline .dsm-workbuddy-session-trigger { display: none; }
+.t3mp-option-inline .dsm-workbuddy-session-submenu {
+  box-sizing: border-box; display: flex; flex-direction: column; min-width: 0; width: 100%;
+  max-height: none; margin: 0; padding: 0; border: none;
+  background: transparent; box-shadow: none; overflow: visible;
+}
+.t3mp-option-inline .dsm-workbuddy-session-status {
+  min-height: 28px; padding: 4px 8px; font-size: 11px;
+  color: var(--dsw-alias-label-caption);
+}
+.t3mp-option-inline .dsm-workbuddy-session-option {
+  box-sizing: border-box; min-height: 34px; margin: 0; padding: 6px 8px; gap: 10px;
+  border: none; border-radius: 8px; background: transparent;
+  font-family: inherit; text-align: left; cursor: pointer;
+  transition: background-color 100ms ease;
+}
+.t3mp-option-inline .dsm-workbuddy-session-option:hover:not(:disabled) { background: var(--t3mp-hover-bg); }
+.t3mp-option-inline .dsm-workbuddy-session-option:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l3); }
+.t3mp-option-inline .dsm-workbuddy-session-option:disabled { opacity: 0.5; cursor: default; }
+.t3mp-option-inline .dsm-workbuddy-session-option-label { font-size: 12px; line-height: 1.35; color: var(--dsw-alias-label-primary); }
+.t3mp-option-inline .dsm-workbuddy-session-option-detail { font-size: 11px; line-height: 1.35; color: var(--dsw-alias-label-caption); }
+.t3mp-option-inline .dsm-workbuddy-session-check { color: var(--dsw-alias-label-primary); }
 
 .t3mp-pane-head {
   display: flex; align-items: center; gap: 8px; padding: 10px 12px; flex: 0 0 auto;
@@ -2000,10 +2220,25 @@ window.__ModuleLoader__.load({
             readPaneEntries: () => {
               try { return ctx.slots.entries('conversation.input.model.pane') ?? [] } catch (error) { return [] }
             },
+            readLabelEntries: () => {
+              try { return ctx.slots.entries('conversation.input.model.label') ?? [] } catch (error) { return [] }
+            },
+            /** Same resolution the shipped ModelSelect injects; local pick when the service is absent. */
+            resolveText: (text) => {
+              try {
+                const resolved = ctx.locale.resolveText(text)
+                if (typeof resolved === 'string' && resolved !== '') return resolved
+              } catch (error) { /* fall through to the local pick */ }
+              if (typeof text === 'string') return text
+              if (text === null || typeof text !== 'object') return ''
+              const language = (typeof navigator !== 'undefined' && typeof navigator.language === 'string' ? navigator.language : 'en').toLowerCase()
+              const base = language.split('-')[0]
+              return text[language] ?? (base !== '' ? text[base] : undefined) ?? text.en ?? ''
+            },
             /** Re-render the footer when a host registers or withdraws an option entry. */
             subscribeOptionEntries: (listener) => {
               const disposers = []
-              for (const key of ['conversation.input.model.options', 'conversation.input.model.pane']) {
+              for (const key of ['conversation.input.model.options', 'conversation.input.model.pane', 'conversation.input.model.label']) {
                 try {
                   const dispose = ctx.slots.subscribe(key, listener)
                   if (typeof dispose === 'function') disposers.push(dispose)

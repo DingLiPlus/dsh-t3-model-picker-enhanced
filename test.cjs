@@ -42,6 +42,19 @@ function makeSnapshot(current) {
   return { status: 'ready', groups: makeGroups(), current, error: null, failures: [] };
 }
 
+function makeSnapshotWithGroups(current, groups) {
+  return { status: 'ready', groups, current, error: null, failures: [] };
+}
+
+function makeBadgedGroups() {
+  return [
+    { id: 'deepseek', name: 'DeepSeek', models: [
+      { id: 'deepseek-chat', name: 'DeepSeek-V3.2', badge: { tone: 'info', text: { zh: '订阅优先', en: 'Subscription-first' } } },
+    ] },
+    { id: 'openai', name: 'OpenAI', models: [{ id: 'gpt-plain', name: 'GPT Plain' }] },
+  ];
+}
+
 const mark = () => {}; // progress markers are kept as readable checkpoints but stay quiet in normal runs
 const describeActive = () => { const a = document.activeElement; return a ? a.tagName + '.' + String(a.className) + ' testid=' + String(a.getAttribute('data-testid')) + ' text=' + String(a.textContent).slice(0, 24) : 'null'; };
 async function settle(ms) {
@@ -136,11 +149,12 @@ function makeFixture(opts) {
     setProjection,
     setSnapshot(next) { snapshot = next; for (const fn of [...directoryListeners]) fn(); },
     useProjection,
-    optionEntries: [{ component: OptionStub, options: { id: 'agent-team' }, locale: 'agent-team' }],
+    optionEntries: opts.optionEntries ?? [{ component: OptionStub, options: { id: 'agent-team' }, locale: 'agent-team' }],
     paneEntries: [{ component: PaneStub, options: { key: 'agent-team' }, locale: 'agent-team', inject: (sessionId) => ({
       selectTeamMode,
       requestDisableConfirmation: () => { behavior.disableRequests += 1; },
     }) }],
+    labelEntries: opts.labelEntries ?? [],
     slotListeners,
     notifySlots,
   };
@@ -170,6 +184,11 @@ async function mount(opts) {
     locale: {
       register(ns, dicts) { dictionaries[ns] = { ...(dictionaries[ns] || {}), ...dicts }; return () => {}; },
       bind(ns) { return (key, vars) => translate(ns, key, vars); },
+      resolveText(text) {
+        if (typeof text === 'string') return text;
+        if (text && typeof text === 'object') return text.zh ?? text.en ?? '';
+        return '';
+      },
     },
     effect(fn) { const dispose = fn(); if (typeof dispose === 'function') effects.push(dispose); },
     on() {},
@@ -186,6 +205,7 @@ async function mount(opts) {
       entries(name) {
         if (name === 'conversation.input.model.options') return opts.noOptionEntry ? [] : fixture.optionEntries;
         if (name === 'conversation.input.model.pane') return fixture.paneEntries;
+        if (name === 'conversation.input.model.label') return fixture.labelEntries;
         return [];
       },
       subscribe(name, listener) { fixture.slotListeners.add(listener); return () => fixture.slotListeners.delete(listener); },
@@ -232,6 +252,50 @@ function typeInto(input, value) {
 
 const tests = [];
 function test(name, fn) { tests.push({ name, fn }); }
+
+// Mirrors dsh-connect-workbuddy's WorkBuddyModelLabel: occupies the label
+// slot and receives the owner props the shipped renderSlot hands over.
+function LabelStub(props) {
+  return h('span', {
+    'data-testid': 'host-label',
+    'data-placement': props.placement,
+    'data-selected': String(props.selected === true),
+    'data-provider': String(props.provider && props.provider.id),
+  }, String(props.model && props.model.name));
+}
+
+// Mirrors the workbuddy session-account entry: no `locale` field, its own
+// `t` arrives through `inject`.
+function OwnTStub(props) {
+  return h('span', { 'data-testid': 'own-t' }, props.t('sessionAccount.title'));
+}
+
+// Mirrors WorkBuddy's AccountChoices markup: trigger + inline submenu pair.
+function SessionTriggerStub(props) {
+  const [expanded, setExpanded] = React.useState(false);
+  return h(React.Fragment, null,
+    h('button', {
+      type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': expanded,
+      className: 'dsm-workbuddy-session-trigger',
+      onClick: () => setExpanded((value) => !value),
+    },
+      h('span', { className: 'dsm-workbuddy-session-trigger-label' }, '会话账号'),
+      h('span', { className: 'dsm-workbuddy-session-trigger-value' }, '跟随全局'),
+      h('svg', { className: 'dsm-workbuddy-session-chevron', 'data-expanded': String(expanded), 'aria-hidden': true })),
+    expanded && h('div', { className: 'dsm-workbuddy-session-submenu', role: 'menu' },
+      h('div', { className: 'dsm-workbuddy-session-status' },
+        h('span', { className: 'dsm-workbuddy-session-status-label' }, '上次使用'),
+        h('span', { className: 'dsm-workbuddy-session-status-value' }, '跟随全局')),
+      h('div', { className: 'dsm-workbuddy-session-options' },
+        h('button', {
+          type: 'button', role: 'menuitemradio', 'aria-checked': true,
+          className: 'dsm-workbuddy-session-option', 'data-testid': 'account-option',
+        }, '跟随全局'),
+        h('button', {
+          type: 'button', role: 'menuitemradio', 'aria-checked': false,
+          className: 'dsm-workbuddy-session-option', 'data-testid': 'account-option-auto',
+        }, '自动推荐并保持'))));
+}
 
 test('trigger externally shows host-defined effort for default, explicit, fallback and absent states', async () => {
   let m = await mount({});
@@ -697,6 +761,124 @@ test('plugin metadata exports the localized display name, description and a self
   assert.equal(new Set(ids).size, ids.length, 'SVG ids are unique');
 });
 
+
+test('host option entries keep their injected own-namespace t instead of rendering raw keys', async () => {
+  const m = await mount({ optionEntries: [
+    { component: OwnTStub, options: { id: 'workbuddy-session-account' }, inject: () => ({ t: (key) => (key === 'sessionAccount.title' ? '会话账号' : key) }) },
+  ] });
+  try {
+    await m.open();
+    const node = m.pq('[data-testid="own-t"]');
+    assert.ok(node, 'host entry with its own t is rendered');
+    assert.equal(node.textContent, '会话账号', 'injected t wins over the picker namespace');
+  } finally { await m.close(); }
+});
+
+test('model rows, trigger and pane context render the conversation.input.model.label contribution', async () => {
+  let m = await mount({ labelEntries: [{ component: LabelStub, options: { priority: -105 } }] });
+  try {
+    const triggerLabel = m.q('[data-testid="host-label"][data-placement="trigger"]');
+    assert.ok(triggerLabel);
+    assert.equal(triggerLabel.textContent, 'DeepSeek-R1');
+    assert.equal(triggerLabel.getAttribute('data-selected'), 'true');
+    await m.open();
+    await clickIn(m.pq('[data-t3mp-rail="deepseek"]'));
+    const labels = m.pqa('[data-testid="host-label"][data-placement="option"]');
+    assert.equal(labels.length, 3);
+    assert.equal(labels[0].getAttribute('data-provider'), 'deepseek');
+    await clickIn(m.pq('.t3mp-effort-row'));
+    const context = m.pq('[data-testid="host-label"][data-placement="menu"]');
+    assert.ok(context, 'effort pane context renders the label contribution');
+    assert.equal(context.textContent, 'DeepSeek-R1');
+  } finally { await m.close(); }
+
+  m = await mount({ labelEntries: [{ component: LabelStub, options: { key: 'openai', priority: -105 } }] });
+  try {
+    await m.open();
+    await clickIn(m.pq('[data-t3mp-rail="deepseek"]'));
+    assert.equal(m.pqa('[data-testid="host-label"]').length, 0, 'keyed entry stays off other providers');
+    await clickIn(m.pq('[data-t3mp-rail="openai"]'));
+    const labels = m.pqa('[data-testid="host-label"][data-placement="option"]');
+    assert.equal(labels.length, 1);
+    assert.equal(labels[0].textContent, 'GPT Plain');
+  } finally { await m.close(); }
+});
+
+test('label fallback draws the catalog badge (订阅优先) like the shipped ModelSelect', async () => {
+  const m = await mount({ state: makeSnapshotWithGroups({ provider: 'deepseek', model: 'deepseek-chat' }, makeBadgedGroups()) });
+  try {
+    const triggerLabel = m.q('.t3mp-trigger-label');
+    assert.equal(triggerLabel.textContent.includes('订阅优先'), true);
+    const badged = triggerLabel.querySelector('.t3mp-badged-name');
+    assert.ok(badged, 'trigger keeps the badged-name wrapper');
+    assert.equal(badged.firstElementChild.classList.contains('t3mp-model-badge'), true, 'badge precedes the name on the trigger');
+    assert.equal(badged.firstElementChild.classList.contains('t3mp-model-badge-info'), true);
+    await m.open();
+    await clickIn(m.pq('[data-t3mp-rail="deepseek"]'));
+    const rowName = m.pq('.t3mp-row-name');
+    assert.equal(rowName.textContent.includes('订阅优先'), true);
+    const rowBadge = rowName.querySelector('.t3mp-model-badge');
+    assert.ok(rowBadge, 'badge follows the name in menu rows');
+    assert.equal(rowBadge.parentElement.lastElementChild, rowBadge);
+  } finally { await m.close(); }
+});
+
+test('missing or broken label entries degrade to the plain name without unmounting', async () => {
+  let m = await mount({ labelEntries: [{ options: { priority: -105 }, component: undefined }] });
+  try {
+    assert.equal(m.q('.t3mp-trigger-label').textContent, 'DeepSeek-R1');
+    await m.open();
+    await clickIn(m.pq('[data-t3mp-rail="openai"]'));
+    assert.equal(m.pq('.t3mp-row-name').textContent, 'GPT Plain');
+  } finally { await m.close(); }
+
+  m = await mount({ labelEntries: [{ options: { priority: -105 }, component: function BrokenLabel() { throw new Error('simulated label failure'); } }] });
+  try {
+    assert.equal(m.q('.t3mp-trigger-label').textContent, 'DeepSeek-R1', 'error boundary falls back to the plain name');
+    await m.open();
+    await clickIn(m.pq('[data-t3mp-rail="openai"]'));
+    assert.equal(m.pq('.t3mp-row-name').textContent, 'GPT Plain');
+    assert.equal(triggerOf(m).textContent.includes('DeepSeek-R1'), true, 'picker stays mounted');
+  } finally { await m.close(); }
+});
+
+test('session-account row opens the Effort-style detail pane and Esc returns to the list', async () => {
+  let m = await mount({ optionEntries: [{ component: SessionTriggerStub, options: { id: 'workbuddy-session-account' } }] });
+  try {
+    await m.open();
+    const trigger = m.pq('.dsm-workbuddy-session-trigger');
+    assert.ok(trigger, 'session-account row renders in the footer');
+    await clickIn(trigger);
+    assert.equal(m.pq('.t3mp-pane-title').textContent, '会话账号', 'row click opens the detail pane with the row label');
+    assert.equal(m.pq('[data-testid="account-option"]') !== null, true, 'auto-expanded submenu shows the option rows');
+    assert.equal(m.pq('.t3mp-options').classList.contains('t3mp-options-hidden'), true, 'footer rows hide in detail mode');
+    assert.equal(m.pq('.t3mp-search-input'), null, 'detail pane hides the search field');
+    await act(async () => { m.pq('[data-testid="account-option"]').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await settle();
+    assert.equal(m.pq('.t3mp-pane-title'), null, 'Esc returns to the list');
+    assert.equal(m.pq('.dsm-workbuddy-session-submenu'), null, 'footer instance never expanded in place');
+    assert.equal(m.pq('.t3mp-search-input') !== null, true);
+  } finally { await m.close(); }
+
+  m = await mount({ optionEntries: [{ component: SessionTriggerStub, options: { id: 'unknown-entry' } }] });
+  try {
+    await m.open();
+    await clickIn(m.pq('.dsm-workbuddy-session-trigger'));
+    assert.equal(m.pq('.t3mp-pane-title'), null, 'unknown entry ids keep native behavior');
+    assert.ok(m.pq('.dsm-workbuddy-session-submenu'), 'native inline expansion still works');
+  } finally { await m.close(); }
+});
+
+test('session-account alignment ships the Effort-row and inline-pane styles', async () => {
+  const m = await mount({});
+  try {
+    const css = document.querySelector('style[data-t3-model-picker]')?.textContent ?? '';
+    assert.equal(css.includes('.t3mp-options .dsm-workbuddy-session-trigger'), true, 'footer row geometry rules exist');
+    assert.equal(css.includes('height: 34px'), true, 'footer row matches the Effort row height');
+    assert.equal(css.includes('.t3mp-option-inline .dsm-workbuddy-session-trigger { display: none'), true, 'pane hides the trigger');
+    assert.equal(css.includes('.t3mp-option-inline .dsm-workbuddy-session-option:hover:not(:disabled) { background: var(--t3mp-hover-bg)'), true, 'pane rows share the Effort hover fill');
+  } finally { await m.close(); }
+});
 
 (async () => {
   const write = (fd, text) => fs.writeSync(fd, text + '\n');
